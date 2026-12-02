@@ -172,6 +172,7 @@ export default {
                 'seoKeywordMatching',
                 'seoSecondaryKeywords',
                 'seoSecondaryKeywordsMatching',
+                'seoTitle',
                 'seoMetaTitle',
                 'seoMetaDescription',
                 'seoLang',
@@ -1235,6 +1236,20 @@ export default {
                 type: 'string',
                 tooltip:
                     'How each secondary keyword is found in the text: "exact" (the phrase as written), "stopWords" (same order, small words like "de", "la", "des" ignored: "notes frais" matches "notes de frais") or "anyOrder" (all words in one sentence, any order: "Indy synchronisation bancaire" matches "la synchronisation bancaire d\'Indy"). Case, accents and plurals are always tolerated.',
+            },
+            /* wwEditor:end */
+        },
+        seoTitle: {
+            section: 'settings',
+            label: { en: 'SEO: title (H1)', fr: 'SEO : titre (H1)' },
+            type: 'Text',
+            defaultValue: '',
+            bindable: true,
+            hidden: content => !content.enableSeoAnalysis,
+            /* wwEditor:start */
+            bindingValidation: {
+                type: 'string',
+                tooltip: 'The title of the article when it lives outside the text: it stands for the H1. The frontmatter title wins when the document has one.',
             },
             /* wwEditor:end */
         },
