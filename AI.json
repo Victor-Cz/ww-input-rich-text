@@ -890,6 +890,12 @@
             "defaultValue": false
         },
         {
+            "name": "collabBridge",
+            "description": "Collaboration through the page session: the editor opens no connection of its own and syncs its text through the session another component of the page already holds on the same document (ww-vueflow-wrapper with collabBridge on, published on window.__wwCollabBridge). Only documentId is needed (the same document name, e.g. 'article:<uuid>'); websocketUrl and authToken are ignored. Behaves like the template protocol (no versions); saving and server states come from the component that holds the session; collaborators' cursors are not shared yet. Off by default.",
+            "type": "boolean",
+            "defaultValue": false
+        },
+        {
             "name": "collabProtocol",
             "description": "Collaboration server protocol: 'brispr' (default, versions) or 'template' (saving and server states through channels: collaborationStatus.channels and collab:channels-update; server writes shown live; no versions; saveDocument asks the server to save now).",
             "type": "string",

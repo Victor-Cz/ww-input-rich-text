@@ -7,6 +7,7 @@ import { YChangeMark, YChangeNodeAttrs } from '../extensions/YChange.js';
 import { AGENT } from '../agent.js';
 import { SAVE_REQUEST, applyChannelMessage, lastMessage, saveStatusOf } from '../utils/collabChannels.js';
 import { createCursorAwareness } from '../utils/cursorAwareness.js';
+import { BridgeProvider } from '../utils/bridgeProvider.js';
 import { brandColorOf } from '../utils/collabUsers.js';
 import { AGENT_FOLLOW_GRACE_MS, FOLLOW_AGENT, followedPresent, nextAgentFollow } from '../utils/follow.js';
 
@@ -111,7 +112,12 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
         saveMode: content.value.saveMode || 'manual',
         saveDebounce: content.value.saveDebounce ?? 2000,
         maxConnectionAttempts: content.value.maxConnectionAttempts || 5,
-        protocol: content.value.collabProtocol === 'template' ? 'template' : 'brispr',
+        // Branché sur la session de la page (cf. utils/bridgeProvider) : aucune
+        // connexion propre, et le comportement du serveur du template (pas de
+        // versions, l'enregistrement est tenu par le composant de la session)
+        bridge: content.value.collabBridge === true,
+        protocol:
+            content.value.collabBridge === true || content.value.collabProtocol === 'template' ? 'template' : 'brispr',
     }));
 
     // Serveur de collaboration du template (Search, Image…) : enregistrement et
@@ -132,7 +138,12 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
 
     // Vérification si la collaboration doit être activée
     const shouldEnableCollaboration = computed(() => {
-        return collabConfig.value.enabled && collabConfig.value.documentId && collabConfig.value.websocketUrl;
+        // Branché sur la session de la page : pas d'adresse de serveur à donner
+        return (
+            collabConfig.value.enabled &&
+            collabConfig.value.documentId &&
+            (collabConfig.value.bridge || collabConfig.value.websocketUrl)
+        );
     });
 
     // Palette de couleurs utilisateurs (couleurs foncées et saturées)
@@ -715,6 +726,25 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
             // Brispr garde sa couleur dans les diffs, même une fois parti
             registerUserColor(AGENT.id);
 
+            // Branché sur la session de la page : le provider du pont tient la
+            // place du HocuspocusProvider. Il ne démarre qu'une fois les
+            // écouteurs posés ; une nouvelle session (après une coupure)
+            // demande un document neuf, par le même chemin qu'une époque
+            // périmée (watcher staleEpoch du composant)
+            if (collabConfig.value.bridge) {
+                provider.value = markRaw(
+                    new BridgeProvider({
+                        name: collabConfig.value.documentId,
+                        document: ydocInstance,
+                        onReset: () => updateStatus({ staleEpoch: true }),
+                    })
+                );
+                setupCollaborationListeners();
+                provider.value.connect();
+                isCollaborating.value = true;
+                return;
+            }
+
             // Nettoyer l'URL WebSocket (enlever les slashes finaux)
             const cleanBaseUrl = collabConfig.value.websocketUrl.replace(/\/+$/, '');
 
@@ -980,6 +1010,9 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
         // d'état « saving » d'avance : le serveur ignore la demande d'un viewer
         // ou trop rapprochée, c'est le canal save qui dit l'enregistrement
         if (isTemplate()) {
+            // Branché sur la session de la page : l'enregistrement se demande au
+            // composant qui tient la session, rien ne part d'ici
+            if (collabConfig.value.bridge) return false;
             if (!provider.value?.isConnected) return false;
             provider.value.sendStateless(SAVE_REQUEST);
             return true;
@@ -1061,6 +1094,16 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
     // Document sur lequel opèrent les comparaisons de versions :
     // l'archive quand un aperçu d'archive est actif, sinon le doc vivant
     const getCompareDoc = () => archiveDocInstance || ydocInstance;
+
+    // La propriété collabBridge change en cours de route : on repart d'un
+    // document neuf sur le bon provider, par le chemin d'une époque périmée
+    // (le composant ré-initialise la collaboration et l'éditeur)
+    watch(
+        () => collabConfig.value.bridge,
+        () => {
+            if (isCollaborating.value && shouldEnableCollaboration.value) updateStatus({ staleEpoch: true });
+        }
+    );
 
     // Cleanup automatique
     onBeforeUnmount(() => {
