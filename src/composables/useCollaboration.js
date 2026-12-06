@@ -404,13 +404,6 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
         provider.value.on('connect', () => {
             connectionAttempts.value = 0;
 
-            // LOG DE SUCCÈS CLAIR
-            console.log('✅ [Collaboration] Successfully connected to Hocuspocus server!', {
-                documentId: collabConfig.value.documentId,
-                websocketUrl: collabConfig.value.websocketUrl,
-                userName: collabConfig.value.userName,
-            });
-
             updateStatus({
                 connected: true,
                 error: null,
@@ -445,11 +438,6 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
 
         // Événement de synchronisation
         provider.value.on('synced', () => {
-            // LOG DE SUCCÈS POUR LA SYNC
-            console.log('✅ [Collaboration] Document synced successfully!', {
-                documentId: collabConfig.value.documentId,
-            });
-
             updateStatus({
                 synced: true,
                 syncing: false,
@@ -528,7 +516,6 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
             // Retry logic avec nombre de tentatives configurable
             if (connectionAttempts.value < collabConfig.value.maxConnectionAttempts) {
                 const retryDelay = 2000 * connectionAttempts.value;
-                console.log(`[Collaboration] Retrying in ${retryDelay}ms...`);
                 setTimeout(() => {
                     if (provider.value && !provider.value.isConnected) {
                         provider.value.connect();
@@ -776,16 +763,6 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
                 }),
             };
 
-            console.log('[Collaboration] Initializing connection with config:', {
-                baseUrl: cleanBaseUrl,
-                documentId: providerConfig.name,
-                willConnectTo: `${cleanBaseUrl}/${providerConfig.name}`,
-                hasToken: !!collabConfig.value.authToken,
-                saveMode: collabConfig.value.saveMode,
-                saveDebounce: collabConfig.value.saveDebounce,
-                userName: collabConfig.value.userName,
-            });
-
             // Créer le provider Hocuspocus
             provider.value = markRaw(new HocuspocusProvider(providerConfig));
 
@@ -869,7 +846,6 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
     };
 
     const attemptConnection = () => {
-        console.log('[Collaboration] Manually attempting connection (resetting retry counter)');
         // Réinitialiser le compteur de tentatives
         connectionAttempts.value = 0;
         // Réinitialiser et reconnecter
@@ -1025,7 +1001,6 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
                     payload: { force, saveId },
                 })
             );
-            console.log('[Collaboration] Save signal sent to server', { force, saveId });
             return true;
         }
         console.warn('[Collaboration] Cannot send save signal: provider not connected');
@@ -1046,7 +1021,6 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
                     payload: { label },
                 })
             );
-            console.log('[Collaboration] Create-version signal sent', { label });
             return true;
         }
         console.warn('[Collaboration] Cannot send create-version signal: provider not connected');

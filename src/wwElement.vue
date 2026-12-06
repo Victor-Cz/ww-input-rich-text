@@ -3548,31 +3548,10 @@ export default {
         this.pendingSteps = [];
     },
     mounted() {
-        console.log('[Editor] Component mounted, checking collaboration config:', {
-            autoConnect: this.collabConfig.autoConnect,
-            shouldEnable: this.shouldEnableCollaboration,
-            documentId: this.collabConfig.documentId,
-            websocketUrl: this.collabConfig.websocketUrl,
-        });
-
-        // Initialiser la collaboration si configurée
-        if (this.collabConfig.autoConnect && this.shouldEnableCollaboration) {
-            console.log('[Editor] Initializing collaboration before loading editor...');
-            this.initializeCollaboration();
-
-            // Vérifier que la collaboration est bien initialisée
-            console.log('[Editor] Collaboration initialized:', {
-                isCollaborating: this.isCollaborating,
-                hasYdoc: !!this.ydoc,
-                hasProvider: !!this.provider,
-            });
-
-            // Charger l'éditeur avec les extensions de collaboration
-            this.loadEditor();
-        } else {
-            console.log('[Editor] Loading editor without collaboration');
-            this.loadEditor();
-        }
+        // La collaboration, si elle est configurée, s'initialise avant l'éditeur :
+        // il est créé avec ses extensions
+        if (this.collabConfig.autoConnect && this.shouldEnableCollaboration) this.initializeCollaboration();
+        this.loadEditor();
 
         // Suivi de la section visible (écouteurs en capture : indépendants de
         // l'instance d'éditeur, ils survivent à un rechargement de celle-ci)
