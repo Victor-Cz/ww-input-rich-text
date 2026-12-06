@@ -31,7 +31,8 @@
             "Headings outline with visible-section tracking and scroll actions",
             "Real-time collaboration (Yjs/Hocuspocus) with cursors, saves and version history compare",
             "Read-only mode to display rich text",
-            "Custom empty state (your own elements) while the document is empty, with an isEmpty variable"
+            "Custom empty state (your own elements) while the document is empty, with an isEmpty variable",
+            "Embedded blocks rendered by your own elements, between paragraphs or inside a sentence (embed local context), loaded only when enabled"
         ],
         "inherit": []
     },
@@ -352,6 +353,12 @@
         {
             "name": "useImageLayout",
             "description": "Render every image of the content with the `imageLayoutElement` slot instead of the default <img>; the template reads the image data from the `image` local context.",
+            "type": "boolean",
+            "defaultValue": false
+        },
+        {
+            "name": "useEmbeds",
+            "description": "Allow embedded blocks in the content: placeholders rendered by the project own elements (`embedLayoutElement` between paragraphs, `inlineEmbedLayoutElement` inside a sentence), each keeping an id, a free type and a JSON settings object read from the `embed` local context. The embed code is loaded only when this is true. Set it once: it is part of the editor schema.",
             "type": "boolean",
             "defaultValue": false
         },
@@ -1321,6 +1328,11 @@
             "type": "object"
         },
         {
+            "name": "embed",
+            "description": "Available inside the embedLayoutElement and inlineEmbedLayoutElement slots (useEmbeds true), once per embedded block: { id, type, data, inline, selected }. `data` is the block settings object; `selected` is true while the block is selected in the editor.",
+            "type": "object"
+        },
+        {
             "name": "link",
             "description": "Available inside the linkPopoverLayoutElement slot (useLinkLayoutPopover true): { url, truncatedUrl, modifierKey, openLink(), editLink(newUrl), removeLink(), closePopover() }.",
             "type": "object"
@@ -1629,6 +1641,67 @@
             "description": "Leave the version preview/compare and return to the live document."
         },
         {
+            "label": "Insert Embed",
+            "actionName": "insertEmbed",
+            "description": "Insert an embedded block at the cursor (useEmbeds true) and return its generated id, or null if nothing was inserted.",
+            "args": [
+                {
+                    "name": "Type",
+                    "type": "string",
+                    "description": "Free type of the block, chosen by the project (for example \"metric\" or \"chart\")."
+                },
+                {
+                    "name": "Data (object or JSON text)",
+                    "type": "string",
+                    "description": "Settings of the block: an object (bound) or its JSON text. Anything else is stored as an empty object."
+                },
+                {
+                    "name": "Inline",
+                    "type": "boolean",
+                    "description": "true: inside the sentence at the cursor; false (default): a block between paragraphs."
+                }
+            ]
+        },
+        {
+            "label": "Update Embed",
+            "actionName": "updateEmbed",
+            "description": "Replace the settings of an embedded block (not merged with the previous ones), and its type when given. Returns false when no block has this id.",
+            "args": [
+                {
+                    "name": "Embed ID",
+                    "type": "string",
+                    "description": "Id of the block (from insertEmbed, getEmbeds or the embed local context)."
+                },
+                {
+                    "name": "Data (object or JSON text)",
+                    "type": "string",
+                    "description": "New settings: an object (bound) or its JSON text. Empty keeps the current settings."
+                },
+                {
+                    "name": "Type",
+                    "type": "string",
+                    "description": "New type. Empty keeps the current type."
+                }
+            ]
+        },
+        {
+            "label": "Remove Embed",
+            "actionName": "removeEmbed",
+            "description": "Remove an embedded block from the content. Returns false when no block has this id.",
+            "args": [
+                {
+                    "name": "Embed ID",
+                    "type": "string",
+                    "description": "Id of the block to remove."
+                }
+            ]
+        },
+        {
+            "label": "Get Embeds",
+            "actionName": "getEmbeds",
+            "description": "Return the embedded blocks of the content, in document order: [{ id, type, data, inline }]."
+        },
+        {
             "label": "Insert Empty Image",
             "actionName": "insertEmptyImage",
             "description": "Insert an image placeholder (to fill later with updateImageById) and return its generated image id.",
@@ -1876,6 +1949,16 @@
             "type": "element"
         },
         {
+            "name": "embedLayoutElement",
+            "description": "Template rendered for each embedded block placed between paragraphs when useEmbeds is true; reads the `embed` local context. Show the right content with conditional rendering on `embed.type`.",
+            "type": "element"
+        },
+        {
+            "name": "inlineEmbedLayoutElement",
+            "description": "Template rendered for each embedded block placed inside a sentence when useEmbeds is true; reads the `embed` local context. Keep it small: it sits on the text line.",
+            "type": "element"
+        },
+        {
             "name": "linkPopoverLayoutElement",
             "description": "Template of the link popover when useLinkLayoutPopover is true; reads the `link` local context.",
             "type": "element"
@@ -1995,7 +2078,8 @@
         "SEO analysis, outline and collaboration are opt-in (enableSeoAnalysis, enableOutline, enableCollaboration); their variables stay empty/null while disabled.",
         "Outline and SEO only read the content: they never write ids or attributes into the document.",
         "Inside a ww-form-container, set a unique fieldName so the submitted payload includes this field.",
-        "useEmptyLayout replaces the plain placeholder with your own elements (emptyLayoutElement); bind other elements to the `isEmpty` variable rather than computing emptiness from `value`."
+        "useEmptyLayout replaces the plain placeholder with your own elements (emptyLayoutElement); bind other elements to the `isEmpty` variable rather than computing emptiness from `value`.",
+        "Embedded blocks (useEmbeds): the content stores each block as <div data-embed=\"type\" data-embed-id=\"…\" data-embed-data=\"{…}\"> (block) or the same on a <span> (inline); with useEmbeds false these tags are not kept by the editor. A collaboration server that writes the document must know the `embed` and `inlineEmbed` nodes (attributes id, type, data as JSON text). Element workflows inside the embed templates can read `embed.id` to call updateEmbed or removeEmbed."
     ],
     "examples": [
         {

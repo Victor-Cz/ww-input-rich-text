@@ -674,6 +674,9 @@ export default {
         // Fournir les dépendances pour ImageNode.vue
         provide('useImageLayout', computed(() => props.content.useImageLayout || false));
         provide('imageLayoutElement', computed(() => props.content.imageLayoutElement));
+        // Gabarits des blocs embarqués (useEmbeds), lus par components/EmbedNode
+        provide('embedLayoutElement', computed(() => props.content.embedLayoutElement));
+        provide('inlineEmbedLayoutElement', computed(() => props.content.inlineEmbedLayoutElement));
 
         // Fournir les dépendances pour LinkPopover.vue
         provide('useLinkLayoutPopover', computed(() => props.content.useLinkLayoutPopover || false));
@@ -895,6 +898,25 @@ export default {
                         imageLayoutElement: element,
                     });
                 }
+            },
+            immediate: true,
+        },
+        // Gabarits des blocs embarqués créés à la première activation
+        'content.useEmbeds': {
+            async handler(value) {
+                if (!value) return;
+                const update = {};
+                if (!this.content.embedLayoutElement) {
+                    update.embedLayoutElement = await this.createElement('ww-flexbox', {
+                        _state: { name: 'Embed template', style: { default: { width: '100%' } } },
+                    });
+                }
+                if (!this.content.inlineEmbedLayoutElement) {
+                    update.inlineEmbedLayoutElement = await this.createElement('ww-flexbox', {
+                        _state: { name: 'Inline embed template', style: { default: { width: 'auto' } } },
+                    });
+                }
+                if (Object.keys(update).length) this.$emit('update:content:effect', update);
             },
             immediate: true,
         },
@@ -1317,6 +1339,8 @@ export default {
                 autofocus: this.content.autofocus,
                 // Nœud image : CustomImage (gabarit WeWeb) ou Image
                 useImageLayout: !!this.content.useImageLayout,
+                // Blocs embarqués : leurs nœuds font partie du schéma
+                useEmbeds: !!this.content.useEmbeds,
                 image: {
                     inline: this.content.img?.inline,
                     allowBase64: true,
@@ -1601,6 +1625,19 @@ export default {
         /* wwEditor:end */
         loadEditor() {
             if (this.loading) return;
+            // Blocs embarqués : leur module est chargé à la demande. L'éditeur
+            // l'attend, sans quoi leurs nœuds, inconnus du schéma, seraient
+            // perdus à la première modification
+            if (this.editorConfig.useEmbeds && !this.embedsModule) {
+                // Un seul rechargement, même si l'éditeur est redemandé entre-temps
+                if (this.embedsWaiting) return;
+                this.embedsWaiting = true;
+                this.loadEmbeds().then(module => {
+                    this.embedsWaiting = false;
+                    if (module && !this.isDestroying) this.loadEditor();
+                });
+                return;
+            }
             this.loading = true;
             if (this.richEditor) this.richEditor.destroy();
             this.editorUiState = null;
@@ -1750,6 +1787,9 @@ export default {
                         })
                     );
                 }
+
+                // Blocs embarqués (useEmbeds) : rendus par les gabarits du projet
+                if (this.editorConfig.useEmbeds) extensions.push(...this.embedsModule.embedExtensions());
 
                 // Ajouter mention si activé
                 const mentionsEnabled = !!this.editorConfig.mention.enabled;
@@ -3112,6 +3152,51 @@ export default {
             el.setAttribute('data-ychange-align', isRightHalf ? 'right' : 'left');
         },
 
+        // ===== Blocs embarqués (useEmbeds) =====
+        // Charge le module à la demande, une seule fois. Rend null si le
+        // chargement échoue : le prochain appel réessaie
+        loadEmbeds() {
+            if (!this.embedsLoading) {
+                this.embedsLoading = import('./extensions/Embeds.js')
+                    .then(module => {
+                        this.embedsModule = module;
+                        return module;
+                    })
+                    .catch(error => {
+                        console.error('[Editor] Embeds could not be loaded:', error);
+                        this.embedsLoading = null;
+                        return null;
+                    });
+            }
+            return this.embedsLoading;
+        },
+        // Le module, ou null (avec un avertissement) quand useEmbeds est éteint
+        activeEmbeds() {
+            if (this.editorConfig.useEmbeds && this.embedsModule && this.richEditor) return this.embedsModule;
+            console.warn('Embeds are not enabled. Enable "Embedded blocks" in settings.');
+            return null;
+        },
+        // Action : pose un bloc au curseur et rend son identifiant
+        insertEmbed(type = '', data = {}, inline = false) {
+            const embeds = this.activeEmbeds();
+            return embeds ? embeds.insertEmbed(this.richEditor, { type, data, inline: !!inline }) : null;
+        },
+        // Action : remplace les réglages d'un bloc (et son type s'il est donné)
+        updateEmbed(id, data = null, type = '') {
+            const embeds = this.activeEmbeds();
+            return embeds ? embeds.updateEmbed(this.richEditor, id, { type, data }) : false;
+        },
+        // Action : retire un bloc
+        removeEmbed(id) {
+            const embeds = this.activeEmbeds();
+            return embeds ? embeds.removeEmbed(this.richEditor, id) : false;
+        },
+        // Action : les blocs du document, dans l'ordre
+        getEmbeds() {
+            const embeds = this.activeEmbeds();
+            return embeds ? embeds.listEmbeds(this.richEditor) : [];
+        },
+
         // Image Layout actions
         insertEmptyImage(caption = null, position = null, refresh = false) {
             if (!this.content.useImageLayout) {
@@ -3546,6 +3631,10 @@ export default {
     created() {
         // Accumulateur de diffs (action getAndClearChanges), hors réactivité
         this.pendingSteps = [];
+        // Module des blocs embarqués (extensions/Embeds), chargé par loadEmbeds
+        this.embedsModule = null;
+        this.embedsLoading = null;
+        this.embedsWaiting = false;
     },
     mounted() {
         // La collaboration, si elle est configurée, s'initialise avant l'éditeur :

@@ -35,7 +35,7 @@ export default {
             en: 'Rich text',
         },
         navigator: {
-            groups: ['Header', 'Menu', 'Image', 'Link'],
+            groups: ['Header', 'Menu', 'Image', 'Embed', 'Link'],
         },
         customStylePropertiesOrder: [
             'showHeader',
@@ -111,6 +111,7 @@ export default {
             'debounceDelay',
             'autofocus',
             ['useImageTemplates', 'useImageLayout'],
+            ['useEmbedTemplates', 'useEmbeds'],
             ['useLinkTemplates', 'linkEditing', 'useLinkLayoutPopover', 'forceLinkPopoverDisplay', 'seoSiteDomain'],
             'mentionInfobox',
             [
@@ -713,6 +714,36 @@ export default {
         {
             label: { en: 'Collab: Hide version preview', fr: 'Collab: Quitter l’aperçu de version' },
             action: 'hideVersionPreview',
+        },
+        // Blocs embarqués (useEmbeds)
+        {
+            label: 'Insert Embed',
+            action: 'insertEmbed',
+            args: [
+                { name: 'Type', type: 'Text' },
+                { name: 'Data (object or JSON text)', type: 'Text', optional: true },
+                { name: 'Inline', type: 'OnOff', optional: true },
+            ],
+            returnType: 'String', // L'identifiant du bloc posé
+        },
+        {
+            label: 'Update Embed',
+            action: 'updateEmbed',
+            args: [
+                { name: 'Embed ID', type: 'Text' },
+                { name: 'Data (object or JSON text)', type: 'Text', optional: true },
+                { name: 'Type', type: 'Text', optional: true },
+            ],
+        },
+        {
+            label: 'Remove Embed',
+            action: 'removeEmbed',
+            args: [{ name: 'Embed ID', type: 'Text' }],
+        },
+        {
+            label: 'Get Embeds',
+            action: 'getEmbeds',
+            returnType: 'Array', // [{ id, type, data, inline }]
         },
         // Image Layout actions
         {
@@ -1680,6 +1711,37 @@ export default {
                 en: 'Enable to use a custom wwLayout template for images with ID-based mapping. When enabled, images will be stored with unique IDs and rendered using the configured template.',
             },
         },
+        useEmbedTemplates: {
+            section: 'settings',
+            type: 'Title',
+            label: {
+                en: 'Embedded blocks',
+                fr: 'Blocs embarqués',
+            },
+            editorOnly: true,
+        },
+        useEmbeds: {
+            section: 'settings',
+            label: { en: 'Embedded blocks', fr: 'Blocs embarqués' },
+            type: 'OnOff',
+            defaultValue: false,
+            bindable: true,
+            description: {
+                en: 'Allow blocks rendered by your own WeWeb elements inside the text, between two paragraphs or within a sentence (a chart, a live figure, a card). Each block keeps an id, a type and its settings; the "Embed template" and "Inline embed template" containers of the navigator draw it and read it from the embed local context. Loaded only when enabled.',
+                fr: "Autorise dans le texte des blocs rendus par vos propres éléments WeWeb, entre deux paragraphes ou dans une phrase (un graphique, un chiffre à jour, une fiche). Chaque bloc garde un id, un type et ses réglages ; les conteneurs « Embed template » et « Inline embed template » du navigateur le dessinent et le lisent dans le contexte local embed. Chargé seulement si l'option est active.",
+            },
+            /* wwEditor:start */
+            bindingValidation: {
+                type: 'boolean',
+                tooltip:
+                    'true: the content may hold embedded blocks (<div data-embed> / <span data-embed>), rendered by the embed templates',
+            },
+            propertyHelp: {
+                tooltip:
+                    'Blocks drawn by your own elements inside the text (charts, live figures, cards). Insert them with the Insert Embed action.',
+            },
+            /* wwEditor:end */
+        },
         useLinkTemplates: {
             section: 'settings',
             type: 'Title',
@@ -2412,6 +2474,22 @@ export default {
             navigator: {
                 group: 'Image',
                 hidden: content => !content.useImageLayout,
+            },
+        },
+        embedLayoutElement: {
+            hidden: true,
+            defaultValue: null,
+            navigator: {
+                group: 'Embed',
+                hidden: content => !content.useEmbeds,
+            },
+        },
+        inlineEmbedLayoutElement: {
+            hidden: true,
+            defaultValue: null,
+            navigator: {
+                group: 'Embed',
+                hidden: content => !content.useEmbeds,
             },
         },
         linkPopoverLayoutElement: {

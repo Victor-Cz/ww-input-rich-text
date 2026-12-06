@@ -29,6 +29,16 @@ Before release, you can check build error by running `npm run build --name=my-el
 - Pas encore dans ce mode : les curseurs des collaborateurs dans le texte.
 - Détail et contrat du pont : `src/utils/bridgeProvider.js`.
 
+## Blocs embarqués
+
+- `useEmbeds` (Settings, éteint par défaut) : autorise dans le texte des blocs rendus par les éléments WeWeb du projet, entre deux paragraphes (`embedLayoutElement`, « Embed template ») ou dans une phrase (`inlineEmbedLayoutElement`, « Inline embed template »). Le composant ne sait rien de ce qu'un bloc montre.
+- Un bloc garde `id`, `type` (libre : `metric`, `chart`…) et `data` (ses réglages, un objet JSON). Le gabarit les lit dans le contexte local `embed` : `{ id, type, data, inline, selected }` ; il choisit quoi afficher selon `type`.
+- Actions : `insertEmbed(type, data, inline)` rend l'id du bloc posé au curseur ; `updateEmbed(id, data, type)` remplace ses réglages ; `removeEmbed(id)` ; `getEmbeds()`.
+- Dans le contenu : `<div data-embed="type" data-embed-id="…" data-embed-data="{…}">` (bloc) ou la même chose sur un `<span>` (dans une phrase). Sans `useEmbeds`, l'éditeur ne garde pas ces balises.
+- Un bloc collé en double reçoit un nouvel id (modification locale seulement, éditeur modifiable).
+- Chargé à la demande : `extensions/Embeds.js` et son composant ne sont téléchargés que si `useEmbeds` est actif. Toute nouvelle fonctionnalité du composant suit cette règle (comme l'analyse SEO).
+- En collaboration, un serveur qui écrit le document doit connaître les nœuds `embed` et `inlineEmbed` (attributs `id`, `type`, `data` en texte JSON), sinon ils disparaissent du document partagé.
+
 ## État vide
 
 - `useEmptyLayout` (Settings) : tant que le document est vide, le conteneur « Empty state » du navigateur (`emptyLayoutElement`) s'affiche centré sur la zone de texte, à la place du placeholder. Il disparaît dès qu'il y a du contenu.
