@@ -1,0 +1,8 @@
+{
+    "name": "@tiptap/extension-bubble-menu",
+    "version": "2.11.3",
+    "description": "Stub vide : ww-input-rich-text n'utilise pas ce menu, et le vrai paquet embarque tippy.js et popper (cf. README, Poids du composant)",
+    "main": "index.js",
+    "module": "index.js",
+    "sideEffects": false
+}
