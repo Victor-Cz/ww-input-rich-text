@@ -1,4 +1,4 @@
-import { ref, shallowRef, markRaw, computed, watch, onBeforeUnmount } from 'vue';
+import { ref, shallowRef, markRaw, computed, watch, onBeforeUnmount, inject } from 'vue';
 import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import Collaboration from '@tiptap/extension-collaboration';
@@ -7,7 +7,7 @@ import { YChangeMark, YChangeNodeAttrs } from '../extensions/YChange.js';
 import { AGENT } from '../agent.js';
 import { SAVE_REQUEST, applyChannelMessage, lastMessage, saveStatusOf } from '../utils/collabChannels.js';
 import { createCursorAwareness } from '../utils/cursorAwareness.js';
-import { BridgeProvider } from '../utils/bridgeProvider.js';
+import { BridgeProvider, wrapperRegistry } from '../utils/bridgeProvider.js';
 import { brandColorOf } from '../utils/collabUsers.js';
 import { AGENT_FOLLOW_GRACE_MS, FOLLOW_AGENT, followedPresent, nextAgentFollow } from '../utils/follow.js';
 
@@ -27,6 +27,8 @@ const FilteredCollaborationCursor = CollaborationCursor.extend({
  * @param {Function} setCollaborationStatus - Fonction pour mettre à jour le statut
  */
 export function useCollaboration(props, content, emit, setCollaborationStatus) {
+    // La session du ww-collab-wrapper où l'éditeur est posé, null hors d'un wrapper (cf. utils/bridgeProvider)
+    const wrapperSession = inject('wwCollab', null);
     // États réactifs
     // Note: On stocke ydoc comme une propriété directe au lieu d'une ref
     // pour éviter les problèmes de référence avec Tiptap
@@ -719,11 +721,13 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
             // demande un document neuf, par le même chemin qu'une époque
             // périmée (watcher staleEpoch du composant)
             if (collabConfig.value.bridge) {
+                const name = collabConfig.value.documentId;
                 provider.value = markRaw(
                     new BridgeProvider({
-                        name: collabConfig.value.documentId,
+                        name,
                         document: ydocInstance,
                         onReset: () => updateStatus({ staleEpoch: true }),
+                        registry: wrapperSession ? wrapperRegistry(wrapperSession, name, watch) : null,
                     })
                 );
                 setupCollaborationListeners();

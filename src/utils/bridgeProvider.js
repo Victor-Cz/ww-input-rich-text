@@ -1,9 +1,13 @@
 // Collaboration par la session de la page (propriété `collabBridge`).
 //
 // Un autre composant de la page tient déjà une session de collaboration sur le
-// même document (le canevas ww-vueflow-wrapper, propriété `collabBridge`) et
-// l'ouvre sur `window.__wwCollabBridge`. L'éditeur s'y branche au lieu d'ouvrir
-// sa propre connexion : une seule connexion, une seule présence pour la page.
+// même document et l'éditeur s'y branche au lieu d'ouvrir sa propre
+// connexion : une seule connexion, une seule présence pour la page. Deux
+// façons de la trouver :
+// - posé dans un ww-collab-wrapper : la session du wrapper
+//   (`inject('wwCollab')`, cf. wrapperRegistry) ;
+// - sinon, le pont de la fenêtre, `window.__wwCollabBridge`, ouvert par le
+//   canevas ww-vueflow-wrapper (propriété `collabBridge`).
 //
 // BridgeProvider tient la place du HocuspocusProvider : mêmes événements
 // (`connect`, `disconnect`, `synced`, `status`), mêmes champs lus par
@@ -77,6 +81,36 @@ export function bridgeRegistry(target = hostWindow()) {
 }
 
 /**
+ * @name wrapperRegistry
+ * @description Le registre d'une seule session : celle du ww-collab-wrapper où
+ * l'éditeur est posé (`inject('wwCollab')`, contrat v1 du wrapper), sous la
+ * forme du pont de la fenêtre, pour BridgeProvider. Le wrapper ne tient qu'un
+ * document : sa session est donnée sous le nom de celui de l'éditeur (`name`).
+ * `collab.document` est une ref, non nulle tant que la session est
+ * synchronisée ; elle repasse par null à chaque coupure, et la session
+ * suivante est neuve. `watchRef` : le `watch` de Vue (passé en argument, pour
+ * garder ce module sans Vue).
+ */
+export function wrapperRegistry(collab, name, watchRef) {
+    const sessionOf = link => ({
+        name,
+        readOnly: () => collab.readOnly?.value === true,
+        join: onUpdate => link.join(onUpdate),
+    });
+    return {
+        watch: callback =>
+            watchRef(
+                () => collab.document?.value ?? null,
+                (link, previous) => {
+                    if (previous) callback(name, null);
+                    if (link) callback(name, sessionOf(link));
+                },
+                { immediate: true }
+            ),
+    };
+}
+
+/**
  * @name BridgeProvider
  * @description Le provider de l'éditeur quand il se branche sur la session de
  * la page. `connect()` attend la session du document `name`, s'y aligne puis
@@ -85,11 +119,13 @@ export function bridgeRegistry(target = hostWindow()) {
  * (celui de l'éditeur porte l'état de l'ancienne session).
  */
 export class BridgeProvider {
-    constructor({ name, document, onReset = () => {}, target } = {}) {
+    constructor({ name, document, onReset = () => {}, target, registry } = {}) {
         this.name = name;
         this.document = document;
         this.onReset = onReset;
         this.target = target;
+        // La session du wrapper où l'éditeur est posé (cf. wrapperRegistry), sinon le pont de la fenêtre
+        this.registry = registry ?? null;
         this.awareness = new Awareness(document);
         this.isConnected = false;
         this.isSynced = false;
@@ -138,7 +174,8 @@ export class BridgeProvider {
         this.startTimer = setTimeout(() => {
             this.startTimer = null;
             if (this.destroyed) return;
-            this.unwatch = bridgeRegistry(this.target).watch((name, session) => {
+            const registry = this.registry ?? bridgeRegistry(this.target);
+            this.unwatch = registry.watch((name, session) => {
                 if (name !== this.name) return;
                 if (session) this.opened(session);
                 else this.closed();

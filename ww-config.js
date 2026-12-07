@@ -3645,7 +3645,7 @@ export default {
             /* wwEditor:start */
             propertyHelp: {
                 tooltip:
-                    'The editor opens no connection of its own: it syncs its text through the collaboration session another component of the page already holds on the same document (ww-vueflow-wrapper with its "Share the session with the page" option). Only Document ID is needed, the same document name as that component; WebSocket URL and token are ignored. Behaves like the template server (no versions); saving and server states come from the component that holds the session. Collaborators\' cursors are not shared yet in this mode. Off by default: nothing changes.',
+                    'The editor opens no connection of its own: it syncs its text through the collaboration session the page already holds on the same document: the ww-collab-wrapper it is placed in, otherwise ww-vueflow-wrapper with its "Share the session with the page" option. Only Document ID is needed, the same document name as that session; WebSocket URL and token are ignored. Behaves like the template server (no versions); saving and server states come from the component that holds the session. Collaborators\' cursors are not shared yet in this mode. Off by default: nothing changes.',
             },
             /* wwEditor:end */
         },

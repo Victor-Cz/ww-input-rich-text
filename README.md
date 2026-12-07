@@ -28,7 +28,7 @@ Before release, you can check build error by running `npm run build --name=my-el
 
 ## Collaboration par la session de la page
 
-- `collabBridge` (Settings, sous Collaboration, éteint par défaut) : l'éditeur n'ouvre aucune connexion. Il synchronise son texte par la session qu'un autre composant de la page tient déjà sur le même document (`ww-vueflow-wrapper`, option « Partager la session avec la page »), publiée sur `window.__wwCollabBridge`. Une seule connexion, une seule présence pour la page.
+- `collabBridge` (Settings, sous Collaboration, éteint par défaut) : l'éditeur n'ouvre aucune connexion. Il synchronise son texte par la session que la page tient déjà sur le même document : celle du `ww-collab-wrapper` où il est posé (trouvée par `inject('wwCollab')`, contrat v1 du wrapper), sinon celle de `ww-vueflow-wrapper` (option « Partager la session avec la page »), publiée sur `window.__wwCollabBridge`. Une seule connexion, une seule présence pour la page.
 - Seul `Document ID` compte (le même nom de document que l'autre composant, ex. `article:<uuid>`) ; `WebSocket URL` et le token sont ignorés.
 - Se comporte comme le serveur du template : pas de versions ; l'enregistrement et les états du serveur viennent du composant qui tient la session (`saveDocument` ne fait rien).
 - Une coupure de la session coupe le lien ; à la session suivante, l'éditeur repart d'un document neuf (même chemin qu'une époque périmée).

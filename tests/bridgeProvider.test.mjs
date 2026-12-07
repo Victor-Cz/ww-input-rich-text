@@ -1,8 +1,10 @@
-// Collaboration par la session de la page : l'éditeur se branche sur le pont
+// Collaboration par la session de la page : l'éditeur se branche sur le pont,
+// ou sur la session du ww-collab-wrapper où il est posé
 import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
+import { ref, shallowRef, watch } from 'vue';
 import * as Y from 'yjs';
-import { BRIDGE_KEY, BridgeProvider, bridgeRegistry } from '../src/utils/bridgeProvider.js';
+import { BRIDGE_KEY, BridgeProvider, bridgeRegistry, wrapperRegistry } from '../src/utils/bridgeProvider.js';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 
@@ -166,4 +168,49 @@ test('destroy() coupe tout, même avant le premier tour', async () => {
     assert.equal(editor.document.getText('body').toString(), '');
     editor.document.getText('body').insert(0, 'Local');
     assert.equal(session.doc.getText('body').toString(), 'Après');
+});
+
+test('posé dans un ww-collab-wrapper : la session du wrapper, pas le pont de la fenêtre ; neuve après une coupure', async () => {
+    // Le wrapper : sa session (même contrat join) dans une ref, non nulle tant qu'elle est synchronisée
+    const holder = {};
+    const first = host(holder, 'report:1');
+    first.doc.getText('body').insert(0, 'Du wrapper');
+    const collab = { document: shallowRef(null), readOnly: ref(false) };
+    let resets = 0;
+    const document = new Y.Doc();
+    const provider = new BridgeProvider({
+        name: 'report:1',
+        document,
+        onReset: () => resets++,
+        registry: wrapperRegistry(collab, 'report:1', watch),
+    });
+    providers.push(provider);
+    provider.connect();
+    await tick();
+    assert.equal(provider.isConnected, false, "rien tant que la session du wrapper n'est pas synchronisée");
+
+    collab.document.value = bridgeRegistry(holder).get('report:1');
+    await tick();
+    assert.equal(provider.isSynced, true);
+    assert.equal(document.getText('body').toString(), 'Du wrapper');
+    document.getText('body').insert(0, '> ');
+    assert.equal(first.doc.getText('body').toString(), '> Du wrapper');
+    collab.readOnly.value = true;
+    assert.equal(provider.authorizedScope, 'readonly');
+    assert.equal(globalThis[BRIDGE_KEY], undefined, 'le pont de la fenêtre ne sert pas');
+
+    // Coupure : le lien tombe ; la session suivante demande un document neuf
+    collab.document.value = null;
+    await tick();
+    assert.equal(provider.isConnected, false);
+    const other = {};
+    host(other, 'report:1');
+    collab.document.value = bridgeRegistry(other).get('report:1');
+    await tick();
+    assert.equal(resets, 1);
+
+    provider.destroy();
+    collab.document.value = null;
+    await tick();
+    assert.equal(resets, 1, 'plus rien après destroy()');
 });

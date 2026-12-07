@@ -898,7 +898,7 @@
         },
         {
             "name": "collabBridge",
-            "description": "Collaboration through the page session: the editor opens no connection of its own and syncs its text through the session another component of the page already holds on the same document (ww-vueflow-wrapper with collabBridge on, published on window.__wwCollabBridge). Only documentId is needed (the same document name, e.g. 'article:<uuid>'); websocketUrl and authToken are ignored. Behaves like the template protocol (no versions); saving and server states come from the component that holds the session; collaborators' cursors are not shared yet. Off by default.",
+            "description": "Collaboration through the page session: the editor opens no connection of its own and syncs its text through the session the page already holds on the same document: the ww-collab-wrapper it is placed in (found by itself), otherwise ww-vueflow-wrapper with collabBridge on (published on window.__wwCollabBridge). Only documentId is needed (the same document name, e.g. 'article:<uuid>'); websocketUrl and authToken are ignored. Behaves like the template protocol (no versions); saving and server states come from the component that holds the session; collaborators' cursors are not shared yet. Off by default.",
             "type": "boolean",
             "defaultValue": false
         },
