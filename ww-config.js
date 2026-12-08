@@ -35,7 +35,7 @@ export default {
             en: 'Rich text',
         },
         navigator: {
-            groups: ['Header', 'Menu', 'Image', 'Embed', 'Link'],
+            groups: ['Header', 'Menu', 'Image', 'Embed', 'Drop', 'Link'],
         },
         customStylePropertiesOrder: [
             'showHeader',
@@ -47,6 +47,7 @@ export default {
             'editorPadding',
             'editorMaxWidth',
             ['outlineIndicatorColor', 'outlineIndicatorBgColor'],
+            ['dropGhostColor', 'dropGhostRadius', 'dropGhostHeight'],
             [
                 'selectedTag',
                 'h1',
@@ -112,6 +113,7 @@ export default {
             'autofocus',
             ['useImageTemplates', 'useImageLayout'],
             ['useEmbedTemplates', 'useEmbeds'],
+            ['dragDropTitle', 'enableDragDrop', 'useDropGhostLayout', 'dragDropInfobox'],
             ['useLinkTemplates', 'linkEditing', 'useLinkLayoutPopover', 'forceLinkPopoverDisplay', 'seoSiteDomain'],
             'mentionInfobox',
             [
@@ -1742,6 +1744,103 @@ export default {
             },
             /* wwEditor:end */
         },
+        dragDropTitle: {
+            section: 'settings',
+            type: 'Title',
+            label: { en: 'Drag and drop', fr: 'Glisser-déposer' },
+            editorOnly: true,
+        },
+        enableDragDrop: {
+            section: 'settings',
+            label: { en: 'Drag and drop', fr: 'Glisser-déposer' },
+            type: 'OnOff',
+            defaultValue: false,
+            bindable: true,
+            description: {
+                en: 'A handle on hover moves images, tables and embedded blocks, like the H2 / H3 handle moves a section; a drop ghost shows where the block lands. Elements of the page carrying data-rich-drop can be dropped into the text and become embedded blocks (needs Embedded blocks). Loaded only when enabled.',
+                fr: "Une poignée au survol déplace les images, tableaux et blocs embarqués, comme celle des H2 / H3 déplace une section ; un emplacement fantôme montre où le bloc se pose. Les éléments de la page qui portent data-rich-drop se déposent dans le texte et deviennent des blocs embarqués (Blocs embarqués requis). Chargé seulement si l'option est active.",
+            },
+            /* wwEditor:start */
+            bindingValidation: {
+                type: 'boolean',
+                tooltip: 'true: images, tables and embedded blocks get a move handle, and page elements with data-rich-drop can be dropped in',
+            },
+            propertyHelp: {
+                tooltip:
+                    'Move handle for images, tables and embedded blocks, drop ghost, and drops from the page: give an element the attribute data-rich-drop = {"type":"chart","data":{…}} and draggable = true. Edition only.',
+            },
+            /* wwEditor:end */
+        },
+        useDropGhostLayout: {
+            section: 'settings',
+            label: { en: 'Drop ghost template', fr: 'Gabarit du fantôme' },
+            type: 'OnOff',
+            defaultValue: false,
+            bindable: true,
+            hidden: content => !content.enableDragDrop,
+            /* wwEditor:start */
+            bindingValidation: {
+                type: 'boolean',
+                tooltip: 'true: the "Drop ghost" container of the navigator replaces the dashed band',
+            },
+            propertyHelp: {
+                tooltip:
+                    'Draw the drop ghost with your own elements: the "Drop ghost" container reads the drop local context { kind, type, data, height, external }.',
+            },
+            /* wwEditor:end */
+        },
+        dragDropInfobox: {
+            type: 'InfoBox',
+            section: 'settings',
+            options: {
+                variant: 'info',
+                title: 'Dépôt depuis la page',
+                content:
+                    'Sur l\'élément à glisser : attributs draggable = true et data-rich-drop = {"type":"chart","data":{"key":"…"}}. Lâché dans le texte, il devient un bloc embarqué de ce type et de ces données (Blocs embarqués requis).',
+            },
+            hidden: content => !content.enableDragDrop,
+        },
+        dropGhostColor: {
+            label: { en: 'Drop ghost color', fr: 'Couleur du fantôme' },
+            type: 'Color',
+            defaultValue: '',
+            bindable: true,
+            hidden: content => !content.enableDragDrop,
+            /* wwEditor:start */
+            bindingValidation: { type: 'string', tooltip: 'A CSS color; empty = --rich-drop-ghost-color, then --btn-focus-border, then #1784DE' },
+            propertyHelp: {
+                tooltip:
+                    'Dashed border of the drop ghost, its fill is the same color at 8%. Empty: the project variable --rich-drop-ghost-color, then --btn-focus-border, then blue.',
+            },
+            /* wwEditor:end */
+        },
+        dropGhostRadius: {
+            label: { en: 'Drop ghost corners', fr: 'Arrondi du fantôme' },
+            type: 'Length',
+            options: { unitChoices: [{ value: 'px', label: 'px', min: 0, max: 40 }] },
+            defaultValue: '',
+            bindable: true,
+            hidden: content => !content.enableDragDrop,
+            /* wwEditor:start */
+            bindingValidation: { type: 'string', tooltip: 'A CSS length such as 8px; empty = --rich-drop-ghost-radius, then 8px' },
+            propertyHelp: { tooltip: 'Corner radius of the drop ghost. Empty: the project variable --rich-drop-ghost-radius, then 8px.' },
+            /* wwEditor:end */
+        },
+        dropGhostHeight: {
+            label: { en: 'Drop ghost height', fr: 'Hauteur du fantôme' },
+            type: 'Length',
+            options: { unitChoices: [{ value: 'px', label: 'px', min: 8, max: 600 }] },
+            defaultValue: '',
+            bindable: true,
+            hidden: content => !content.enableDragDrop,
+            /* wwEditor:start */
+            bindingValidation: { type: 'string', tooltip: 'A CSS length in px; empty = the height of the moved block' },
+            propertyHelp: {
+                tooltip:
+                    'Fixed height of the drop ghost. Empty: the moved block height (the heading for a section), between 24 and 160 px; 80 px for a block dropped from the page.',
+            },
+            /* wwEditor:end */
+        },
         useLinkTemplates: {
             section: 'settings',
             type: 'Title',
@@ -2490,6 +2589,14 @@ export default {
             navigator: {
                 group: 'Embed',
                 hidden: content => !content.useEmbeds,
+            },
+        },
+        dropGhostLayoutElement: {
+            hidden: true,
+            defaultValue: null,
+            navigator: {
+                group: 'Drop',
+                hidden: content => !content.enableDragDrop || !content.useDropGhostLayout,
             },
         },
         linkPopoverLayoutElement: {

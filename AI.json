@@ -32,7 +32,8 @@
             "Real-time collaboration (Yjs/Hocuspocus) with cursors, saves and version history compare",
             "Read-only mode to display rich text",
             "Custom empty state (your own elements) while the document is empty, with an isEmpty variable",
-            "Embedded blocks rendered by your own elements, between paragraphs or inside a sentence (embed local context), loaded only when enabled"
+            "Embedded blocks rendered by your own elements, between paragraphs or inside a sentence (embed local context), loaded only when enabled",
+            "Drag and drop of blocks (images, tables, embedded blocks, sections) with a customizable drop ghost, and drops from the page that become embedded blocks, loaded only when enabled"
         ],
         "inherit": []
     },
@@ -361,6 +362,36 @@
             "description": "Allow embedded blocks in the content: placeholders rendered by the project own elements (`embedLayoutElement` between paragraphs, `inlineEmbedLayoutElement` inside a sentence), each keeping an id, a free type and a JSON settings object read from the `embed` local context. The embed code is loaded only when this is true. Set it once: it is part of the editor schema.",
             "type": "boolean",
             "defaultValue": false
+        },
+        {
+            "name": "enableDragDrop",
+            "description": "Drag and drop of blocks. A handle on hover moves images, tables and embedded blocks on their own (H2 / H3 headings always move their whole section), and a drop ghost shows where the block lands instead of a line. Page elements carrying the attribute data-rich-drop (a JSON object { type, data }) and draggable=\"true\" can be dropped into the text: they become embedded blocks (needs useEmbeds). The code is loaded only when this is true; editing only (not readonly, not inside the WeWeb editor).",
+            "type": "boolean",
+            "defaultValue": false
+        },
+        {
+            "name": "useDropGhostLayout",
+            "description": "Draw the drop ghost with the dropGhostLayoutElement slot instead of the default dashed band; the slot reads the `drop` local context. Only with enableDragDrop.",
+            "type": "boolean",
+            "defaultValue": false
+        },
+        {
+            "name": "dropGhostColor",
+            "description": "Color of the default drop ghost (dashed border, same color at 8% as fill). Empty: the project CSS variable --rich-drop-ghost-color, then --btn-focus-border, then #1784DE.",
+            "type": "string",
+            "defaultValue": ""
+        },
+        {
+            "name": "dropGhostRadius",
+            "description": "Corner radius of the drop ghost (CSS length). Empty: --rich-drop-ghost-radius, then 8px.",
+            "type": "string",
+            "defaultValue": ""
+        },
+        {
+            "name": "dropGhostHeight",
+            "description": "Fixed height of the drop ghost (CSS length in px). Empty: the moved block height (the heading for a section), clamped between 24 and 160 px; 80 px for a block dropped from the page.",
+            "type": "string",
+            "defaultValue": ""
         },
         {
             "name": "useLinkLayoutPopover",
@@ -1024,6 +1055,11 @@
             "description": "Maximum number of connection attempts before giving up (collab:error). Inactive when enableCollaboration is false.",
             "type": "number",
             "defaultValue": 5
+        },
+        {
+            "name": "dropGhostLayoutElement",
+            "description": "Template of the drop ghost when useDropGhostLayout is true; fills the ghost box and reads the `drop` local context.",
+            "type": "element"
         }
     ],
     "states": [
@@ -1335,6 +1371,11 @@
         {
             "name": "link",
             "description": "Available inside the linkPopoverLayoutElement slot (useLinkLayoutPopover true): { url, truncatedUrl, modifierKey, openLink(), editLink(newUrl), removeLink(), closePopover() }.",
+            "type": "object"
+        },
+        {
+            "name": "drop",
+            "description": "Available inside the dropGhostLayoutElement slot while a block is dragged: { kind, type, data, height, external }. kind = section | image | table | embed; type and data describe the block (embed: its type and settings; image: { src, alt }; section: h2 / h3 and { title }); external is true for a block dropped from the page (its data-rich-drop payload).",
             "type": "object"
         }
     ],
@@ -1959,6 +2000,11 @@
             "type": "element"
         },
         {
+            "name": "dropGhostLayoutElement",
+            "description": "Drop ghost template (enableDragDrop and useDropGhostLayout): drawn where a dragged block will land, over the text, sized like the ghost; reads the `drop` local context.",
+            "type": "element"
+        },
+        {
             "name": "linkPopoverLayoutElement",
             "description": "Template of the link popover when useLinkLayoutPopover is true; reads the `link` local context.",
             "type": "element"
@@ -2079,7 +2125,8 @@
         "Outline and SEO only read the content: they never write ids or attributes into the document.",
         "Inside a ww-form-container, set a unique fieldName so the submitted payload includes this field.",
         "useEmptyLayout replaces the plain placeholder with your own elements (emptyLayoutElement); bind other elements to the `isEmpty` variable rather than computing emptiness from `value`.",
-        "Embedded blocks (useEmbeds): the content stores each block as <div data-embed=\"type\" data-embed-id=\"…\" data-embed-data=\"{…}\"> (block) or the same on a <span> (inline); with useEmbeds false these tags are not kept by the editor. A collaboration server that writes the document must know the `embed` and `inlineEmbed` nodes (attributes id, type, data as JSON text). Element workflows inside the embed templates can read `embed.id` to call updateEmbed or removeEmbed."
+        "Embedded blocks (useEmbeds): the content stores each block as <div data-embed=\"type\" data-embed-id=\"…\" data-embed-data=\"{…}\"> (block) or the same on a <span> (inline); with useEmbeds false these tags are not kept by the editor. A collaboration server that writes the document must know the `embed` and `inlineEmbed` nodes (attributes id, type, data as JSON text). Element workflows inside the embed templates can read `embed.id` to call updateEmbed or removeEmbed.",
+        "Drag and drop (enableDragDrop): to let a page element be dropped into the text, give it the attributes draggable = true and data-rich-drop = a JSON object such as {\"type\":\"chart\",\"data\":{\"key\":\"visibility.trend\"}}; no workflow is needed. Dropped between two blocks, it becomes an embedded block of that type and data (useEmbeds must be true), exactly like the insertEmbed action. Text and file drags keep ProseMirror's own drop line."
     ],
     "examples": [
         {

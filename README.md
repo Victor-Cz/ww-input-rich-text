@@ -45,6 +45,18 @@ Before release, you can check build error by running `npm run build --name=my-el
 - Chargé à la demande : `extensions/Embeds.js` et son composant ne sont téléchargés que si `useEmbeds` est actif. Toute nouvelle fonctionnalité du composant suit cette règle (comme l'analyse SEO).
 - En collaboration, un serveur qui écrit le document doit connaître les nœuds `embed` et `inlineEmbed` (attributs `id`, `type`, `data` en texte JSON), sinon ils disparaissent du document partagé.
 
+## Glisser-déposer
+
+- `enableDragDrop` (Settings, éteint par défaut) : la poignée qui apparaît au survol déplace aussi les images, les tableaux et les blocs embarqués de premier niveau, chacun seul. Celle des titres H2 / H3, toujours là, déplace leur section. Un seul mécanisme pour tous : `components/BlockControls.vue`.
+- Un bloc se pose entre deux blocs de premier niveau, jamais avant le frontmatter ni entre un titre et sa note de section ; une section suit ses propres règles (`utils/sections`). Le déplacement est un seul pas d'annulation, et le bloc déplacé reste sélectionné.
+- L'emplacement fantôme remplace la ligne de dépôt : un bandeau en pointillés posé par-dessus le texte (il ne le pousse pas), à la largeur du texte voisin, de la hauteur du bloc (le titre pour une section), entre 24 et 160 px.
+  - Props : `dropGhostColor` (sinon la variable `--rich-drop-ghost-color`, puis `--btn-focus-border`, puis `#1784DE` ; le fond reprend la couleur à 8 %), `dropGhostRadius` (sinon `--rich-drop-ghost-radius`, puis 8 px), `dropGhostHeight` (hauteur fixe ; vide = celle du bloc).
+  - `useDropGhostLayout` : le conteneur « Drop ghost » du navigateur (`dropGhostLayoutElement`) dessine le fantôme à la place du bandeau. Il lit le contexte local `drop` : `{ kind, type, data, height, external }`.
+- Dépôt depuis la page : un élément qui porte `draggable="true"` et `data-rich-drop='{"type":"chart","data":{"key":"visibility.trend"}}'` se lâche dans le texte, sans workflow. Il devient un bloc embarqué de ce type et de ces données à l'endroit du dépôt, comme avec l'action `insertEmbed` (`useEmbeds` requis). Le fantôme fait alors 80 px de haut, sauf `dropGhostHeight`.
+- Un glisser de texte ou de fichier reste à ProseMirror, avec sa ligne de dépôt (dropcursor) : l'extension ne prend que les glissers qui portent un bloc de la page.
+- Chargé à la demande : `extensions/DragDrop.js`, `components/DropGhost.vue` et `utils/blocks.js` ne sont téléchargés que si `enableDragDrop` est actif. Sans lui, la poignée ne sert qu'aux sections, avec la ligne de dépôt.
+- En édition seulement : ni en lecture seule, ni dans l'éditeur WeWeb.
+
 ## État vide
 
 - `useEmptyLayout` (Settings) : tant que le document est vide, le conteneur « Empty state » du navigateur (`emptyLayoutElement`) s'affiche centré sur la zone de texte, à la place du placeholder. Il disparaît dès qu'il y a du contenu.

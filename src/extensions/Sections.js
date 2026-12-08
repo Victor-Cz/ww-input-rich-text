@@ -21,7 +21,8 @@
  *   sort, effacer dans une note vide la supprime ;
  * - SectionMove : ⌘⇧↑ / ⌘⇧↓ (Ctrl ailleurs) montent ou descendent la section
  *   du curseur (sa sous-section H3 s'il y est) ; la poignée de glisser-déposer
- *   est dans components/SectionControls.vue.
+ *   est dans components/BlockControls.vue (applyBlockMove, qui déplace aussi
+ *   un bloc seul avec le glisser-déposer).
  *
  * Doit rester identique au schéma du serveur collab (Search-Server,
  * collab/article/schema.ts) : mêmes noms, même contenu, même rendu HTML. Un
@@ -31,7 +32,7 @@
  */
 import { Extension, Node } from '@tiptap/core';
 import { closeHistory } from '@tiptap/pm/history';
-import { Plugin, PluginKey } from '@tiptap/pm/state';
+import { NodeSelection, Plugin, PluginKey } from '@tiptap/pm/state';
 import { yUndoPluginKey } from 'y-prosemirror';
 import { isRemoteChange } from '../utils/remoteMapping.js';
 import { deleteEmptySectionNote, exitSectionNote, SECTION_NOTE } from '../utils/sectionNotes.js';
@@ -126,18 +127,25 @@ function closeUndoGroup(state) {
 }
 
 /**
- * @name applySectionMove
- * @description Déplace la section à `target`, en une transaction qui est à
- * elle seule un pas d'annulation. La sélection suit la section si elle y
- * était, sinon le curseur se pose au début de son titre. Faux si rien ne bouge.
+ * @name applyBlockMove
+ * @description Déplace le bloc à `target`, en une transaction qui est à elle
+ * seule un pas d'annulation. Une section (`kind` absent ou `section`) emmène
+ * son titre et son corps : la sélection la suit si elle y était, sinon le
+ * curseur se pose au début de son titre. Un autre bloc (image, tableau, bloc
+ * embarqué, cf. utils/blocks) se déplace seul et reste sélectionné. Faux si
+ * rien ne bouge.
  */
-export function applySectionMove(editor, section, target) {
+export function applyBlockMove(editor, block, target) {
     const view = editor.view;
     const { state } = view;
     const tr = state.tr;
-    const start = moveSection(tr, section, target);
+    const start = moveSection(tr, block, target);
     if (start == null) return false;
-    tr.setSelection(selectionAfterMove(state.selection, section, start, tr.doc)).scrollIntoView();
+    const selection =
+        block.kind && block.kind !== 'section'
+            ? NodeSelection.create(tr.doc, start)
+            : selectionAfterMove(state.selection, block, start, tr.doc);
+    tr.setSelection(selection).scrollIntoView();
     // Comme le déplacement d'une ligne de tableau : groupe fermé avant et après
     closeUndoGroup(state);
     view.dispatch(closeHistory(tr));
@@ -154,7 +162,7 @@ function moveSectionAtSelection(editor, direction) {
     if (!section) return false;
     const target = stepTarget(doc, section, direction);
     // Déjà en tête ou en fin : le raccourci ne fait rien (pas de sélection jusqu'au bout du texte)
-    if (target != null) applySectionMove(editor, section, target);
+    if (target != null) applyBlockMove(editor, section, target);
     return true;
 }
 

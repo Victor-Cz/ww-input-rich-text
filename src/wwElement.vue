@@ -304,9 +304,15 @@
                         :enabled="tableToolsEnabled" />
                 </template>
 
-                <!-- Poignée des sections (H2 / H3) au survol : glisser pour
-                     déplacer la section en bloc -->
-                <section-controls v-if="richEditor && sectionToolsEnabled" :editor="richEditor" />
+                <!-- Poignée des blocs au survol : un titre H2 / H3 déplace sa
+                     section ; avec le glisser-déposer, images, tableaux et blocs
+                     embarqués aussi, et les blocs glissés depuis la page -->
+                <block-controls
+                    v-if="richEditor && sectionToolsEnabled"
+                    :editor="richEditor"
+                    :drag-drop="dragDropActive ? dragDropModule : null"
+                    :ghost="dropGhostOptions"
+                />
 
                 <!-- Utilisation du composant AiMenu personnalisé -->
                 <ai-menu ref="aiMenu" :rich-editor="richEditor" :is-read-only="content.parameterAiMenuReadOnly ?? true"
@@ -367,7 +373,7 @@ import MagicMenu from './components/MagicMenu.vue';
 import LinkPopover from './components/LinkPopover.vue';
 import TableControls from './components/TableControls.vue';
 import TableContextMenu from './components/TableContextMenu.vue';
-import SectionControls from './components/SectionControls.vue';
+import BlockControls from './components/BlockControls.vue';
 import VersionTimeline from './components/VersionTimeline.vue';
 import DiffRail from './components/DiffRail.vue';
 import { SelectionHighlighter } from './extensions/SelectionHighlighter.js';
@@ -457,7 +463,7 @@ export default {
         LinkPopover,
         TableControls,
         TableContextMenu,
-        SectionControls,
+        BlockControls,
     },
     props: {
         content: { type: Object, required: true },
@@ -677,6 +683,9 @@ export default {
         // Gabarits des blocs embarqués (useEmbeds), lus par components/EmbedNode
         provide('embedLayoutElement', computed(() => props.content.embedLayoutElement));
         provide('inlineEmbedLayoutElement', computed(() => props.content.inlineEmbedLayoutElement));
+        // Gabarit de l'emplacement fantôme (enableDragDrop), lu par components/DropGhost
+        provide('useDropGhostLayout', computed(() => !!props.content.useDropGhostLayout));
+        provide('dropGhostLayoutElement', computed(() => props.content.dropGhostLayoutElement));
 
         // Fournir les dépendances pour LinkPopover.vue
         provide('useLinkLayoutPopover', computed(() => props.content.useLinkLayoutPopover || false));
@@ -730,6 +739,8 @@ export default {
     data: () => ({
         richEditor: null,
         loading: false,
+        // Module du glisser-déposer (extensions/DragDrop), chargé par loadDragDrop
+        dragDropModule: null,
         // Mode historique : frise chronologique des versions
         versionHistory: {
             active: false,
@@ -917,6 +928,17 @@ export default {
                     });
                 }
                 if (Object.keys(update).length) this.$emit('update:content:effect', update);
+            },
+            immediate: true,
+        },
+        // Gabarit de l'emplacement fantôme créé à la première activation
+        'content.useDropGhostLayout': {
+            async handler(value) {
+                if (!value || this.content.dropGhostLayoutElement) return;
+                const element = await this.createElement('ww-flexbox', {
+                    _state: { name: 'Drop ghost', style: { default: { width: '100%', height: '100%' } } },
+                });
+                this.$emit('update:content:effect', { dropGhostLayoutElement: element });
             },
             immediate: true,
         },
@@ -1301,6 +1323,18 @@ export default {
         sectionToolsEnabled() {
             return this.isEditable && !this.isEditing;
         },
+        // Glisser-déposer actif : option allumée et module chargé
+        dragDropActive() {
+            return this.editorConfig.dragDrop && !!this.dragDropModule;
+        },
+        // Emplacement fantôme : valeurs de l'instance, vides = variable globale puis défaut
+        dropGhostOptions() {
+            return {
+                color: this.content.dropGhostColor || '',
+                radius: this.content.dropGhostRadius || '',
+                height: this.content.dropGhostHeight || '',
+            };
+        },
         isMagicMenu() {
             return (this.content.parameterAiMenuVariant ?? 'classic') === 'magic';
         },
@@ -1341,6 +1375,8 @@ export default {
                 useImageLayout: !!this.content.useImageLayout,
                 // Blocs embarqués : leurs nœuds font partie du schéma
                 useEmbeds: !!this.content.useEmbeds,
+                // Glisser-déposer : son extension capte les blocs glissés depuis la page
+                dragDrop: !!this.content.enableDragDrop,
                 image: {
                     inline: this.content.img?.inline,
                     allowBase64: true,
@@ -1625,16 +1661,19 @@ export default {
         /* wwEditor:end */
         loadEditor() {
             if (this.loading) return;
-            // Blocs embarqués : leur module est chargé à la demande. L'éditeur
-            // l'attend, sans quoi leurs nœuds, inconnus du schéma, seraient
-            // perdus à la première modification
-            if (this.editorConfig.useEmbeds && !this.embedsModule) {
+            // Modules chargés à la demande (blocs embarqués, glisser-déposer).
+            // L'éditeur les attend : sans le module des blocs embarqués, leurs
+            // nœuds, inconnus du schéma, seraient perdus à la première modification
+            const missing = [];
+            if (this.editorConfig.useEmbeds && !this.embedsModule) missing.push(this.loadEmbeds());
+            if (this.editorConfig.dragDrop && !this.dragDropModule) missing.push(this.loadDragDrop());
+            if (missing.length) {
                 // Un seul rechargement, même si l'éditeur est redemandé entre-temps
-                if (this.embedsWaiting) return;
-                this.embedsWaiting = true;
-                this.loadEmbeds().then(module => {
-                    this.embedsWaiting = false;
-                    if (module && !this.isDestroying) this.loadEditor();
+                if (this.modulesWaiting) return;
+                this.modulesWaiting = true;
+                Promise.all(missing).then(modules => {
+                    this.modulesWaiting = false;
+                    if (modules.every(Boolean) && !this.isDestroying) this.loadEditor();
                 });
                 return;
             }
@@ -1790,6 +1829,8 @@ export default {
 
                 // Blocs embarqués (useEmbeds) : rendus par les gabarits du projet
                 if (this.editorConfig.useEmbeds) extensions.push(...this.embedsModule.embedExtensions());
+                // Glisser-déposer : blocs glissés depuis la page (avant la ligne de dépôt de Tiptap)
+                if (this.editorConfig.dragDrop) extensions.push(this.dragDropModule.dragDropExtension());
 
                 // Ajouter mention si activé
                 const mentionsEnabled = !!this.editorConfig.mention.enabled;
@@ -3170,6 +3211,25 @@ export default {
             }
             return this.embedsLoading;
         },
+        // ===== Glisser-déposer (enableDragDrop) =====
+        // Charge le module à la demande, une seule fois. Rend null si le
+        // chargement échoue : le prochain appel réessaie
+        loadDragDrop() {
+            if (!this.dragDropLoading) {
+                this.dragDropLoading = import('./extensions/DragDrop.js')
+                    .then(module => {
+                        // Un module n'est pas extensible : Vue le garde tel quel, sans proxy
+                        this.dragDropModule = module;
+                        return module;
+                    })
+                    .catch(error => {
+                        console.error('[Editor] Drag and drop could not be loaded:', error);
+                        this.dragDropLoading = null;
+                        return null;
+                    });
+            }
+            return this.dragDropLoading;
+        },
         // Le module, ou null (avec un avertissement) quand useEmbeds est éteint
         activeEmbeds() {
             if (this.editorConfig.useEmbeds && this.embedsModule && this.richEditor) return this.embedsModule;
@@ -3634,7 +3694,10 @@ export default {
         // Module des blocs embarqués (extensions/Embeds), chargé par loadEmbeds
         this.embedsModule = null;
         this.embedsLoading = null;
-        this.embedsWaiting = false;
+        // Chargement du module du glisser-déposer (loadDragDrop)
+        this.dragDropLoading = null;
+        // L'éditeur attend un module chargé à la demande (loadEditor)
+        this.modulesWaiting = false;
     },
     mounted() {
         // La collaboration, si elle est configurée, s'initialise avant l'éditeur :
@@ -4799,12 +4862,12 @@ export default {
     }
 }
 
-/* Déplacement d'une ligne/colonne ou d'une section : curseur cohérent sur
+/* Déplacement d'une ligne/colonne ou d'un bloc : curseur cohérent sur
    toute la page et pas de sélection de texte parasite pendant le glisser */
 body.ww-rich-text-table-dragging,
 body.ww-rich-text-table-dragging *,
-body.ww-rich-text-section-dragging,
-body.ww-rich-text-section-dragging * {
+body.ww-rich-text-block-dragging,
+body.ww-rich-text-block-dragging * {
     cursor: grabbing !important;
     user-select: none !important;
 }

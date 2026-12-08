@@ -1,0 +1,545 @@
+<template>
+    <!-- Racine sans surface : poignée, bloc tiré et repère de dépôt sont en
+         `fixed` (coordonnées viewport), comme les poignées des tableaux -->
+    <div class="block-controls">
+        <div v-if="movedStyle" class="block-controls__moved" :style="movedStyle"></div>
+
+        <button
+            v-if="handleStyle"
+            type="button"
+            class="block-controls__handle"
+            :class="{ '-active': !!drag }"
+            :style="handleStyle"
+            :aria-label="label"
+            @mousedown.prevent="startDrag"
+            @mouseenter="cancelHide"
+            @mouseleave="scheduleHide"
+        >
+            <svg viewBox="0 0 10 16" width="10" height="16" aria-hidden="true">
+                <circle cx="2.5" cy="3" r="1.4" />
+                <circle cx="7.5" cy="3" r="1.4" />
+                <circle cx="2.5" cy="8" r="1.4" />
+                <circle cx="7.5" cy="8" r="1.4" />
+                <circle cx="2.5" cy="13" r="1.4" />
+                <circle cx="7.5" cy="13" r="1.4" />
+            </svg>
+        </button>
+
+        <!-- Glisser-déposer : l'emplacement fantôme ; sinon une ligne -->
+        <component
+            :is="dragDrop.DropGhost"
+            v-if="dragDrop && ghostBox"
+            :box="ghostBox"
+            :info="ghostInfo"
+            :color="ghostColor"
+            :radius="ghostRadius"
+        />
+        <div v-else-if="lineStyle" class="block-controls__drop" :style="lineStyle"></div>
+    </div>
+</template>
+
+<script>
+// Poignée des blocs au survol : celle des titres H2 / H3 toujours, et avec le
+// glisser-déposer (prop dragDrop : le module extensions/DragDrop, chargé si
+// enableDragDrop est actif) celle des images, tableaux et blocs embarqués.
+// La glisser déplace le bloc : un titre emmène sa section (le H2 avec ses
+// sous-sections, le H3 avec son texte), un autre bloc se déplace seul. Un H2
+// se pose entre les sections H2, un H3 entre les sous-sections
+// (utils/sections) ; un autre bloc entre deux blocs de premier niveau
+// (utils/blocks). Le repère de dépôt est une ligne, ou avec le glisser-déposer
+// l'emplacement fantôme, qui montre aussi où se pose un bloc glissé depuis la
+// page (événement richDrop de l'éditeur). Pas d'infobulle. Mesures de mise en
+// page seulement quand le bloc survolé change, au défilement, au
+// redimensionnement et quand le document change, jamais à chaque mouvement de
+// la souris.
+import { currentLang } from '../i18n/lang.js';
+import { applyBlockMove } from '../extensions/Sections.js';
+import { dropTargets, nearestTarget, sectionLevel, sectionStartingAt } from '../utils/sections.js';
+
+const HANDLE_WIDTH = 18;
+const HANDLE_HEIGHT = 24;
+const HANDLE_GAP = 6; // entre la poignée et le bloc
+const TABLE_HANDLE_GAP = 10; // laisse la place aux poignées des lignes du tableau
+const BLOCK_HANDLE_TOP = 4; // bloc sans ligne de texte (image, tableau…) : poignée en haut
+const DRAG_THRESHOLD = 4; // px avant de considérer que l'on déplace (vs. simple clic)
+const HIDE_DELAY = 150; // laisse le temps d'atteindre la poignée depuis le bloc
+const LEAVE_DELAY = 60; // un glisser venu de la page passe d'élément en élément : pas de clignement
+const GHOST_MIN_HEIGHT = 24;
+const GHOST_MAX_HEIGHT = 160; // l'emplacement d'un grand bloc reste lisible
+const GHOST_EXTERNAL_HEIGHT = 80; // bloc venu de la page : sa taille n'est pas encore connue
+
+export default {
+    name: 'BlockControls',
+    props: {
+        editor: { type: Object, required: true },
+        // Module extensions/DragDrop (enableDragDrop) ; null : sections seulement, repère en ligne
+        dragDrop: { type: Object, default: null },
+        // Emplacement fantôme : { color, radius, height }, valeurs de l'instance (vides = défauts)
+        ghost: { type: Object, default: () => ({}) },
+    },
+    data() {
+        return {
+            blockEl: null, // bloc de premier niveau survolé (élément du DOM de l'éditeur)
+            blockKind: null, // section, image, table, embed
+            handle: null, // { top, left } de la poignée
+            drag: null,
+            external: null, // bloc glissé depuis la page : { y, points, target, payload }
+        };
+    },
+    computed: {
+        label() {
+            const fr = currentLang() === 'fr';
+            if (this.blockKind === 'section') return fr ? 'Déplacer la section' : 'Move section';
+            return fr ? 'Déplacer le bloc' : 'Move block';
+        },
+        handleStyle() {
+            if (!this.handle) return null;
+            return {
+                top: `${this.handle.top}px`,
+                left: `${this.handle.left}px`,
+                width: `${HANDLE_WIDTH}px`,
+                height: `${HANDLE_HEIGHT}px`,
+            };
+        },
+        // Le bloc tiré, en fond discret
+        movedStyle() {
+            const box = this.drag?.active ? this.drag.box : null;
+            if (!box) return null;
+            return {
+                top: `${box.top - 4}px`,
+                left: `${box.left - 8}px`,
+                width: `${box.right - box.left + 16}px`,
+                height: `${box.bottom - box.top + 8}px`,
+            };
+        },
+        // Où le bloc va se poser : { y, left, right, height, info } ; null quand il ne bougerait pas
+        preview() {
+            const drag = this.drag;
+            if (drag?.active) {
+                if (drag.target == null || !drag.block) return null;
+                if (drag.target >= drag.block.from && drag.target <= drag.block.to) return null;
+                const point = drag.points.find(item => item.pos === drag.target);
+                return point ? { ...point, height: drag.height, info: drag.info } : null;
+            }
+            const external = this.external;
+            if (!external || external.target == null) return null;
+            const point = external.points.find(item => item.pos === external.target);
+            if (!point) return null;
+            const payload = external.payload || {};
+            return {
+                ...point,
+                height: GHOST_EXTERNAL_HEIGHT,
+                info: { kind: 'embed', type: payload.type || '', data: payload.data || {}, external: true },
+            };
+        },
+        lineStyle() {
+            const preview = this.preview;
+            if (!preview) return null;
+            return {
+                top: `${preview.y - 1}px`,
+                left: `${preview.left}px`,
+                width: `${preview.right - preview.left}px`,
+            };
+        },
+        // Le bandeau part de l'interstice et recouvre ce qui suit, sans le pousser
+        ghostBox() {
+            const preview = this.preview;
+            if (!preview) return null;
+            const fixed = parseFloat(this.ghost?.height);
+            return {
+                top: preview.y - 2,
+                left: preview.left,
+                width: preview.right - preview.left,
+                height: fixed > 0 ? fixed : preview.height,
+            };
+        },
+        ghostInfo() {
+            return { ...(this.preview?.info || {}), height: this.ghostBox?.height || 0 };
+        },
+        // Couleurs : prop de l'instance, sinon variable globale du projet, sinon défaut
+        ghostColor() {
+            return this.ghost?.color || 'var(--rich-drop-ghost-color, var(--btn-focus-border, #1784DE))';
+        },
+        ghostRadius() {
+            return this.ghost?.radius || 'var(--rich-drop-ghost-radius, 8px)';
+        },
+    },
+    watch: {
+        // Éditeur rechargé (loadEditor) : le composant reste, les écouteurs changent d'éditeur
+        editor(next, previous) {
+            this.reset();
+            this.detach(previous);
+            this.attach(next);
+        },
+        // Glisser-déposer chargé ou retiré : écouteurs et repère changent
+        dragDrop() {
+            this.reset();
+            this.detach(this.editor);
+            this.attach(this.editor);
+        },
+    },
+    mounted() {
+        this.attach(this.editor);
+        window.addEventListener('scroll', this.onScroll, true);
+        window.addEventListener('resize', this.onViewportChange);
+    },
+    beforeUnmount() {
+        this.detach(this.editor);
+        window.removeEventListener('scroll', this.onScroll, true);
+        window.removeEventListener('resize', this.onViewportChange);
+        this.reset();
+        cancelAnimationFrame(this.measureFrame);
+    },
+    methods: {
+        attach(editor) {
+            const dom = editor?.view?.dom;
+            if (!dom) return;
+            dom.addEventListener('mousemove', this.onEditorMove);
+            dom.addEventListener('mouseleave', this.scheduleHide);
+            editor.on('update', this.onViewportChange);
+            // Le nom de l'événement vient du module : gardé pour se détacher
+            this.dropEvent = this.dragDrop?.DROP_EVENT || null;
+            if (this.dropEvent) editor.on(this.dropEvent, this.onRichDrop);
+        },
+        detach(editor) {
+            editor?.view?.dom?.removeEventListener('mousemove', this.onEditorMove);
+            editor?.view?.dom?.removeEventListener('mouseleave', this.scheduleHide);
+            editor?.off?.('update', this.onViewportChange);
+            if (this.dropEvent) editor?.off?.(this.dropEvent, this.onRichDrop);
+            this.dropEvent = null;
+        },
+        reset() {
+            this.probeEl = null;
+            this.stopDrag();
+            this.clearExternal();
+            this.hide();
+            clearTimeout(this.hideTimer);
+        },
+
+        /* Blocs du document */
+
+        // Le bloc de premier niveau qui contient l'élément survolé
+        topLevelElement(target) {
+            const dom = this.editor.view.dom;
+            let element = target instanceof Element ? target : null;
+            while (element && element.parentElement !== dom) element = element.parentElement;
+            return element;
+        },
+        topLevelPos(element) {
+            const view = this.editor.view;
+            let found = null;
+            view.state.doc.forEach((node, pos) => {
+                if (found == null && view.nodeDOM(pos) === element) found = pos;
+            });
+            return found;
+        },
+        // Le bloc qui se déplace depuis cet élément : une section (titre H2 / H3),
+        // ou avec le glisser-déposer un bloc seul ; null sinon
+        resolveBlock(element) {
+            if (!element?.isConnected) return null;
+            const pos = this.topLevelPos(element);
+            if (pos == null) return null;
+            const doc = this.editor.state.doc;
+            if (sectionLevel(doc.nodeAt(pos))) {
+                const section = sectionStartingAt(doc, pos);
+                return section ? { ...section, kind: 'section' } : null;
+            }
+            return this.dragDrop ? this.dragDrop.blockAt(doc, pos) : null;
+        },
+
+        /* Survol */
+
+        onEditorMove(event) {
+            if (this.drag || this.external) return;
+            if (!this.editor.isEditable) {
+                this.hide();
+                return;
+            }
+            const element = this.topLevelElement(event.target);
+            if (element && element === this.blockEl && this.handle) {
+                this.cancelHide();
+                return;
+            }
+            // Sorte relue seulement quand l'élément survolé change (ou le document)
+            if (element !== this.probeEl) {
+                this.probeEl = element;
+                this.probeKind = element ? this.resolveBlock(element)?.kind || null : null;
+            }
+            const kind = this.probeKind;
+            if (!kind) {
+                this.scheduleHide();
+                return;
+            }
+            this.cancelHide();
+            this.blockEl = element;
+            this.blockKind = kind;
+            this.measureHandle();
+        },
+        scheduleHide() {
+            if (this.drag) return;
+            clearTimeout(this.hideTimer);
+            this.hideTimer = setTimeout(this.hide, HIDE_DELAY);
+        },
+        cancelHide() {
+            clearTimeout(this.hideTimer);
+        },
+        hide() {
+            this.blockEl = null;
+            this.blockKind = null;
+            this.handle = null;
+        },
+
+        /* Géométrie (coordonnées viewport) */
+
+        // Au défilement, la souris quitte le bloc : la poignée s'en va (elle
+        // suit le bloc pendant un glisser)
+        onScroll() {
+            if (this.drag?.active || this.external) this.onViewportChange();
+            else if (!this.drag) this.hide();
+        },
+        onViewportChange() {
+            // Le document a pu changer : un paragraphe devenu titre, un bloc retiré
+            this.probeEl = null;
+            if (!this.blockEl && !this.drag && !this.external) return;
+            cancelAnimationFrame(this.measureFrame);
+            this.measureFrame = requestAnimationFrame(() => {
+                if (this.drag?.active) this.measureDrag();
+                else if (this.external) this.measureExternal();
+                else this.measureHandle();
+            });
+        },
+        measureHandle() {
+            const element = this.blockEl;
+            if (!element?.isConnected) {
+                this.hide();
+                return;
+            }
+            const rect = element.getBoundingClientRect();
+            if (this.blockKind !== 'section') {
+                const gap = this.blockKind === 'table' ? TABLE_HANDLE_GAP : HANDLE_GAP;
+                this.handle = { top: rect.top + BLOCK_HANDLE_TOP, left: rect.left - HANDLE_WIDTH - gap };
+                return;
+            }
+            // Titre : poignée centrée sur sa première ligne
+            const style = getComputedStyle(element);
+            const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2 || HANDLE_HEIGHT;
+            const paddingTop = parseFloat(style.paddingTop) || 0;
+            this.handle = {
+                top: rect.top + paddingTop + (lineHeight - HANDLE_HEIGHT) / 2,
+                left: rect.left - HANDLE_WIDTH - HANDLE_GAP,
+            };
+        },
+        rectAt(pos) {
+            const dom = this.editor.view.nodeDOM(pos);
+            if (!(dom instanceof Element)) return null;
+            const rect = dom.getBoundingClientRect();
+            // Bloc masqué (frontmatter) : sans place à l'écran
+            return rect.height ? rect : null;
+        },
+        // Une place : entre le bloc qui la précède et celui qui la suit, à la
+        // largeur du texte voisin. { pos, y, left, right }, null hors écran
+        targetPoint(pos) {
+            const { doc } = this.editor.state;
+            const $pos = doc.resolve(pos);
+            const before = $pos.nodeBefore ? this.rectAt(pos - $pos.nodeBefore.nodeSize) : null;
+            const after = $pos.nodeAfter ? this.rectAt(pos) : null;
+            const near = after || before;
+            if (!near) return null;
+            let y = before ? before.bottom + 4 : after.top - 4;
+            if (before && after) y = (before.bottom + after.top) / 2;
+            return { pos, y, left: near.left, right: near.right };
+        },
+        // Le bloc tiré et ses places, relus du document
+        measureTargets(element) {
+            const block = this.resolveBlock(element);
+            if (!block) return null;
+            const doc = this.editor.state.doc;
+            const targets = block.kind === 'section' ? dropTargets(doc, block) : this.dragDrop.blockTargets(doc);
+            return { block, points: targets.map(this.targetPoint).filter(Boolean) };
+        },
+        measureDrag() {
+            const drag = this.drag;
+            if (!drag) return;
+            const measured = this.measureTargets(drag.el);
+            if (!measured) {
+                this.cancelDrag();
+                return;
+            }
+            const { block, points } = measured;
+            const $end = this.editor.state.doc.resolve(block.to);
+            const first = this.rectAt(block.from);
+            const last = $end.nodeBefore ? this.rectAt(block.to - $end.nodeBefore.nodeSize) : null;
+            drag.block = block;
+            drag.points = points;
+            drag.box = first
+                ? { top: first.top, bottom: (last || first).bottom, left: first.left, right: first.right }
+                : null;
+            // L'emplacement fantôme a la hauteur du bloc (le titre pour une section), bornée
+            const shown = block.kind === 'section' ? first : drag.box;
+            const height = shown ? shown.bottom - shown.top : GHOST_MIN_HEIGHT;
+            drag.height = Math.min(GHOST_MAX_HEIGHT, Math.max(GHOST_MIN_HEIGHT, height));
+            drag.info = this.dragDrop ? this.dragDrop.blockInfo(this.editor.state.doc, block) : null;
+            drag.target = nearestTarget(points, drag.y);
+        },
+
+        /* Déplacement d'un bloc à la poignée */
+
+        startDrag(event) {
+            if (event.button !== 0 || !this.blockEl || !this.editor.isEditable) return;
+            this.drag = {
+                el: this.blockEl,
+                startX: event.clientX,
+                startY: event.clientY,
+                y: event.clientY,
+                active: false,
+                block: null,
+                points: [],
+                box: null,
+                height: 0,
+                info: null,
+                target: null,
+            };
+            window.addEventListener('mousemove', this.onDragMove);
+            window.addEventListener('mouseup', this.onDragEnd);
+            window.addEventListener('keydown', this.onDragKey);
+        },
+        onDragMove(event) {
+            const drag = this.drag;
+            if (!drag) return;
+            drag.y = event.clientY;
+            if (!drag.active) {
+                const moved = Math.abs(event.clientX - drag.startX) + Math.abs(event.clientY - drag.startY);
+                if (moved < DRAG_THRESHOLD) return;
+                drag.active = true;
+                document.body.classList.add('ww-rich-text-block-dragging');
+                this.measureDrag();
+                return;
+            }
+            drag.target = nearestTarget(drag.points, event.clientY);
+        },
+        onDragKey(event) {
+            if (event.key === 'Escape' && this.drag) this.cancelDrag();
+        },
+        onDragEnd(event) {
+            const drag = this.drag;
+            this.stopDrag();
+            if (!drag?.active) return;
+            // Le document a pu changer pendant le glisser (modification d'un
+            // autre participant) : bloc et places relus avant de poser
+            const measured = this.measureTargets(drag.el);
+            const target = measured && nearestTarget(measured.points, event.clientY);
+            this.hide();
+            if (target == null || !this.editor.isEditable) return;
+            applyBlockMove(this.editor, measured.block, target);
+            this.editor.view.focus();
+        },
+        cancelDrag() {
+            this.stopDrag();
+            this.hide();
+        },
+        stopDrag() {
+            this.drag = null;
+            window.removeEventListener('mousemove', this.onDragMove);
+            window.removeEventListener('mouseup', this.onDragEnd);
+            window.removeEventListener('keydown', this.onDragKey);
+            document.body.classList.remove('ww-rich-text-block-dragging');
+        },
+
+        /* Bloc glissé depuis la page (extensions/DragDrop, événement richDrop) */
+
+        onRichDrop({ phase, event, payload }) {
+            if (phase === 'leave') {
+                clearTimeout(this.leaveTimer);
+                this.leaveTimer = setTimeout(this.clearExternal, LEAVE_DELAY);
+                return;
+            }
+            clearTimeout(this.leaveTimer);
+            if (!this.dragDrop || !this.editor.isEditable) return;
+            if (phase === 'over') {
+                if (!this.external) {
+                    this.hide();
+                    this.external = { y: event.clientY, points: [], target: null, payload };
+                    this.measureExternal();
+                }
+                this.external.y = event.clientY;
+                if (payload) this.external.payload = payload;
+                this.external.target = nearestTarget(this.external.points, event.clientY);
+                return;
+            }
+            // Lâché : places relues, le document a pu changer pendant le survol
+            this.measureExternal();
+            const target = this.external ? nearestTarget(this.external.points, event.clientY) : null;
+            this.clearExternal();
+            if (target == null || !payload) return;
+            this.dragDrop.insertDroppedEmbed(this.editor, target, payload);
+        },
+        measureExternal() {
+            const external = this.external;
+            if (!external) return;
+            external.points = this.dragDrop.blockTargets(this.editor.state.doc).map(this.targetPoint).filter(Boolean);
+            external.target = nearestTarget(external.points, external.y);
+        },
+        clearExternal() {
+            clearTimeout(this.leaveTimer);
+            this.external = null;
+        },
+    },
+};
+</script>
+
+<style scoped>
+.block-controls {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+    z-index: 30;
+}
+
+.block-controls__handle {
+    position: fixed;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: #a1a1aa;
+    cursor: grab;
+    pointer-events: auto;
+    transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.block-controls__handle svg {
+    display: block;
+    fill: currentColor;
+}
+
+.block-controls__handle:hover,
+.block-controls__handle.-active {
+    background-color: rgba(0, 0, 0, 0.05);
+    color: #61656d;
+}
+
+.block-controls__handle.-active {
+    cursor: grabbing;
+}
+
+.block-controls__moved {
+    position: fixed;
+    border-radius: 8px;
+    background-color: rgba(0, 0, 0, 0.04);
+    pointer-events: none;
+}
+
+.block-controls__drop {
+    position: fixed;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--primary-color, #007bff);
+    pointer-events: none;
+}
+</style>
