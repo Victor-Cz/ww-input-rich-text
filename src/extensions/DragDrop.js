@@ -9,8 +9,8 @@
  *
  * - les blocs qui se déplacent seuls (images, tableaux, blocs embarqués) et
  *   leurs places (utils/blocks) ;
- * - l'emplacement fantôme (components/DropGhost), qui remplace la ligne de
- *   dépôt : un bandeau en pointillés, ou le gabarit « Drop ghost » du projet ;
+ * - le gabarit « Drop ghost » du projet (components/DropGhost), qui remplace
+ *   la ligne de dépôt quand il est actif ;
  * - le dépôt depuis la page : un élément qui porte `data-rich-drop` (et
  *   `draggable="true"`) devient un bloc embarqué là où il est lâché (useEmbeds
  *   doit être actif). L'extension capte ce glisser au niveau du document,

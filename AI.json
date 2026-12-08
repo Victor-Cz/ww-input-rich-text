@@ -33,7 +33,7 @@
             "Read-only mode to display rich text",
             "Custom empty state (your own elements) while the document is empty, with an isEmpty variable",
             "Embedded blocks rendered by your own elements, between paragraphs or inside a sentence (embed local context), loaded only when enabled",
-            "Drag and drop of blocks (images, tables, embedded blocks, sections) with a customizable drop ghost, and drops from the page that become embedded blocks, loaded only when enabled"
+            "Drag and drop of blocks (images, tables, embedded blocks, sections) with a drop line (or a custom drop template), and drops from the page that become embedded blocks, loaded only when enabled"
         ],
         "inherit": []
     },
@@ -365,31 +365,25 @@
         },
         {
             "name": "enableDragDrop",
-            "description": "Drag and drop of blocks. A handle on hover moves every top-level block on its own — paragraphs, lists, quotes, H4-H6, images, tables, embedded blocks (H2 / H3 headings always move their whole section; H1, frontmatter and section notes never move); all handles sit on one column just before the text; a click on a handle without dragging selects the whole block (text blocks get a light background, --rich-block-selected-bg; an embedded block shows its selection through its template, which reads `selected` in the `embed` local context), and a drop ghost shows where the block lands instead of a line. Page elements carrying the attribute data-rich-drop (a JSON object { type, data }) and draggable=\"true\" can be dropped anywhere on the element (over the text, an embedded block, or the free space below it): they become embedded blocks (needs useEmbeds). The code is loaded only when this is true; editing only (not readonly, not inside the WeWeb editor).",
+            "description": "Drag and drop of blocks. A handle on hover moves every top-level block on its own — paragraphs, lists, quotes, H4-H6, images, tables, embedded blocks (H2 / H3 headings always move their whole section; H1, frontmatter and section notes never move); all handles sit on one column just before the text; a click on a handle without dragging selects the whole block (text blocks get a light background, --rich-block-selected-bg; an embedded block shows its selection through its template, which reads `selected` in the `embed` local context), and a line in the gap shows where the block lands (or the dropGhostLayoutElement template). Page elements carrying the attribute data-rich-drop (a JSON object { type, data }) and draggable=\"true\" can be dropped anywhere on the element (over the text, an embedded block, or the free space below it): they become embedded blocks (needs useEmbeds). The code is loaded only when this is true; editing only (not readonly, not inside the WeWeb editor).",
             "type": "boolean",
             "defaultValue": false
         },
         {
             "name": "useDropGhostLayout",
-            "description": "Draw the drop ghost with the dropGhostLayoutElement slot instead of the default dashed band; the slot reads the `drop` local context. Only with enableDragDrop.",
+            "description": "Draw where the block lands with the dropGhostLayoutElement slot instead of the default drop line; the slot is laid over the text, sized like the block, and reads the `drop` local context. Only with enableDragDrop.",
             "type": "boolean",
             "defaultValue": false
         },
         {
             "name": "dropGhostColor",
-            "description": "Color of the default drop ghost (dashed border, same color at 8% as fill). Empty: the project CSS variable --rich-drop-ghost-color, then --btn-focus-border, then #1784DE.",
-            "type": "string",
-            "defaultValue": ""
-        },
-        {
-            "name": "dropGhostRadius",
-            "description": "Corner radius of the drop ghost (CSS length). Empty: --rich-drop-ghost-radius, then 8px.",
+            "description": "Color of the drop line that shows where a dragged block lands (also the light fill of a selected text block, at 10%). Empty: the project CSS variable --rich-drop-ghost-color, then --btn-focus-border, then #1784DE.",
             "type": "string",
             "defaultValue": ""
         },
         {
             "name": "dropGhostHeight",
-            "description": "Fixed height of the drop ghost (CSS length in px). Empty: the moved block height (the heading for a section), clamped between 24 and 160 px; 80 px for a block dropped from the page.",
+            "description": "Fixed height of the dropGhostLayoutElement template (CSS length in px). Empty: the moved block height (the heading for a section), clamped between 24 and 160 px; 80 px for a block dropped from the page.",
             "type": "string",
             "defaultValue": ""
         },

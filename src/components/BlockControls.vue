@@ -25,14 +25,13 @@
             </svg>
         </button>
 
-        <!-- Glisser-déposer : l'emplacement fantôme ; sinon une ligne -->
+        <!-- Où le bloc va se poser : une ligne dans l'interstice, ou le gabarit
+             « Drop ghost » du projet (glisser-déposer, s'il est actif) -->
         <component
             :is="dragDrop.DropGhost"
-            v-if="dragDrop && ghostBox"
+            v-if="dragDrop && ghostTemplate && ghostBox"
             :box="ghostBox"
             :info="ghostInfo"
-            :color="ghostColor"
-            :radius="ghostRadius"
         />
         <div v-else-if="lineStyle" class="block-controls__drop" :style="lineStyle"></div>
     </div>
@@ -54,12 +53,14 @@
 // ce qu'il dessine (la carte d'un bloc embarqué, l'image), pas de sa boîte, que
 // le gabarit du projet peut décaler. Un clic sur la poignée, sans glisser,
 // sélectionne le bloc en entier.
-// Le repère de dépôt est une ligne, ou avec le glisser-déposer l'emplacement
-// fantôme, qui montre aussi où se pose un bloc glissé depuis la page
-// (événement richDrop de l'éditeur). Pas d'infobulle. Mesures de mise en
+// Le repère de dépôt est une ligne dans l'interstice où le bloc va se poser
+// (couleur : prop dropGhostColor, sinon --rich-drop-ghost-color), aussi pour
+// un bloc glissé depuis la page (événement richDrop de l'éditeur) ; avec le
+// gabarit « Drop ghost » du projet, ce gabarit à la place. Pas d'infobulle. Mesures de mise en
 // page seulement quand le bloc survolé change, au défilement, au
 // redimensionnement et quand le document change, jamais à chaque mouvement de
 // la souris.
+import { unref } from 'vue';
 import { NodeSelection } from '@tiptap/pm/state';
 import { currentLang } from '../i18n/lang.js';
 import { applyBlockMove } from '../extensions/Sections.js';
@@ -86,8 +87,13 @@ export default {
         editor: { type: Object, required: true },
         // Module extensions/DragDrop (enableDragDrop) ; null : sections seulement, repère en ligne
         dragDrop: { type: Object, default: null },
-        // Emplacement fantôme : { color, radius, height }, valeurs de l'instance (vides = défauts)
+        // Repère de dépôt : { color, height }, valeurs de l'instance (vides = défauts) ;
+        // height ne sert qu'au gabarit « Drop ghost »
         ghost: { type: Object, default: () => ({}) },
+    },
+    inject: {
+        useDropGhostLayout: { from: 'useDropGhostLayout', default: false },
+        dropGhostLayoutElement: { from: 'dropGhostLayoutElement', default: null },
     },
     data() {
         return {
@@ -145,6 +151,7 @@ export default {
                 info: { kind: 'embed', type: payload.type || '', data: payload.data || {}, external: true },
             };
         },
+        // La ligne de dépôt, centrée sur l'interstice, à la largeur du texte voisin
         lineStyle() {
             const preview = this.preview;
             if (!preview) return null;
@@ -152,9 +159,14 @@ export default {
                 top: `${preview.y - 1}px`,
                 left: `${preview.left}px`,
                 width: `${preview.right - preview.left}px`,
+                '--drop-line-color': this.ghostColor,
             };
         },
-        // Le bandeau part de l'interstice et recouvre ce qui suit, sans le pousser
+        // Gabarit « Drop ghost » du projet actif (useDropGhostLayout et son conteneur)
+        ghostTemplate() {
+            return !!(unref(this.useDropGhostLayout) && unref(this.dropGhostLayoutElement));
+        },
+        // Le gabarit part de l'interstice et recouvre ce qui suit, sans le pousser
         ghostBox() {
             const preview = this.preview;
             if (!preview) return null;
@@ -169,12 +181,9 @@ export default {
         ghostInfo() {
             return { ...(this.preview?.info || {}), height: this.ghostBox?.height || 0 };
         },
-        // Couleurs : prop de l'instance, sinon variable globale du projet, sinon défaut
+        // Couleur de la ligne : prop de l'instance, sinon variable globale du projet, sinon défaut
         ghostColor() {
             return this.ghost?.color || 'var(--rich-drop-ghost-color, var(--btn-focus-border, #1784DE))';
-        },
-        ghostRadius() {
-            return this.ghost?.radius || 'var(--rich-drop-ghost-radius, 8px)';
         },
     },
     watch: {
@@ -609,7 +618,7 @@ export default {
     position: fixed;
     height: 2px;
     border-radius: 2px;
-    background: var(--primary-color, #007bff);
+    background-color: var(--drop-line-color, #1784de);
     pointer-events: none;
 }
 </style>

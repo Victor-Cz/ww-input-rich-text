@@ -693,7 +693,7 @@ export default {
         // Gabarits des blocs embarqués (useEmbeds), lus par components/EmbedNode
         provide('embedLayoutElement', computed(() => props.content.embedLayoutElement));
         provide('inlineEmbedLayoutElement', computed(() => props.content.inlineEmbedLayoutElement));
-        // Gabarit de l'emplacement fantôme (enableDragDrop), lu par components/DropGhost
+        // Gabarit « Drop ghost » (enableDragDrop), lu par components/DropGhost et BlockControls
         provide('useDropGhostLayout', computed(() => !!props.content.useDropGhostLayout));
         provide('dropGhostLayoutElement', computed(() => props.content.dropGhostLayoutElement));
 
@@ -1339,11 +1339,10 @@ export default {
         dragDropActive() {
             return this.editorConfig.dragDrop && !!this.dragDropModule;
         },
-        // Emplacement fantôme : valeurs de l'instance, vides = variable globale puis défaut
+        // Repère de dépôt : valeurs de l'instance, vides = variable globale puis défaut
         dropGhostOptions() {
             return {
                 color: this.content.dropGhostColor || '',
-                radius: this.content.dropGhostRadius || '',
                 height: this.content.dropGhostHeight || '',
             };
         },
@@ -4054,7 +4053,7 @@ export default {
         }
 
         /* Bloc de texte sélectionné en entier (clic sur sa poignée) : un fond
-           léger, de la couleur de l'emplacement fantôme. Les blocs embarqués
+           léger, de la couleur du repère de dépôt. Les blocs embarqués
            et les images se montrent sélectionnés par leur gabarit (contexte
            local selected), avec leur propre forme */
         > .ProseMirror-selectednode:not(.embed-node):not(.image-node-wrapper):not(.tableWrapper) {
