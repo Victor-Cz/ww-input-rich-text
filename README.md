@@ -39,7 +39,7 @@ Before release, you can check build error by running `npm run build --name=my-el
 
 - `useEmbeds` (Settings, éteint par défaut) : autorise dans le texte des blocs rendus par les éléments WeWeb du projet, entre deux paragraphes (`embedLayoutElement`, « Embed template ») ou dans une phrase (`inlineEmbedLayoutElement`, « Inline embed template »). Le composant ne sait rien de ce qu'un bloc montre.
 - Un bloc garde `id`, `type` (libre : `metric`, `chart`…) et `data` (ses réglages, un objet JSON). Le gabarit les lit dans le contexte local `embed` : `{ id, type, data, inline, selected }` ; il choisit quoi afficher selon `type`.
-- Actions : `insertEmbed(type, data, inline)` rend l'id du bloc posé au curseur ; `updateEmbed(id, data, type)` remplace ses réglages ; `removeEmbed(id)` ; `getEmbeds()`.
+- Actions : `insertEmbed(type, data, inline)` rend l'id du bloc posé au curseur ; `updateEmbed(id, data, type)` remplace ses réglages (le bloc reste sélectionné s'il l'était) ; `removeEmbed(id)` ; `getEmbeds()`.
 - Dans le contenu : `<div data-embed="type" data-embed-id="…" data-embed-data="{…}">` (bloc) ou la même chose sur un `<span>` (dans une phrase). Sans `useEmbeds`, l'éditeur ne garde pas ces balises.
 - Un bloc collé en double reçoit un nouvel id (modification locale seulement, éditeur modifiable).
 - Variable `selectedEmbed` (lecture seule) : le bloc sélectionné dans le texte, `{ id, type, data, inline }`, ou `null`. Pour montrer ses réglages à côté de l'éditeur et les enregistrer avec `updateEmbed`.

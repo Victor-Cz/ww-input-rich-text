@@ -1706,7 +1706,7 @@
         {
             "label": "Update Embed",
             "actionName": "updateEmbed",
-            "description": "Replace the settings of an embedded block (not merged with the previous ones), and its type when given. Returns false when no block has this id.",
+            "description": "Replace the settings of an embedded block (not merged with the previous ones), and its type when given. The block stays the same node: a selected block stays selected (selectedEmbed follows). Returns false when no block has this id.",
             "args": [
                 {
                     "name": "Embed ID",

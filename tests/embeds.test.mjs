@@ -11,7 +11,9 @@ import {
     embedPosition,
     embedsWithoutId,
     findEmbeds,
+    setEmbedAttrs,
 } from '../src/utils/embeds.js';
+import { EditorState, NodeSelection } from 'prosemirror-state';
 
 const attrs = { id: { default: null }, type: { default: '' }, data: { default: '{}' } };
 const schema = new Schema({
@@ -87,4 +89,17 @@ test('un bloc sans identifiant, ou copié-collé, en attend un nouveau', () => {
     );
     assert.equal(missing.includes(embedPosition(document, 'b1').pos), false);
     assert.deepEqual(embedsWithoutId(doc(block('b1'), block('b2'))), []);
+});
+
+test('changer les réglages d\'un bloc sélectionné le laisse sélectionné', () => {
+    const start = doc(p(schema.text('a')), block('b1', 'chart', '{"key":"market.map"}'), p(schema.text('b')));
+    const pos = embedPosition(start, 'b1').pos;
+    const state = EditorState.create({ doc: start, selection: NodeSelection.create(start, pos) });
+    const tr = setEmbedAttrs(state.tr, pos, { data: '{"key":"market.map","options":{"preset":"x"}}' });
+    const next = state.apply(tr);
+    assert.ok(next.selection instanceof NodeSelection);
+    assert.equal(next.selection.node.attrs.id, 'b1');
+    assert.equal(next.selection.node.attrs.data, '{"key":"market.map","options":{"preset":"x"}}');
+    // Un réglage inchangé ne fait pas de pas
+    assert.equal(setEmbedAttrs(next.tr, pos, { type: 'chart' }).steps.length, 0);
 });

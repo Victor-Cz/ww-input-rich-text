@@ -39,6 +39,7 @@ import {
     embedsWithoutId,
     findEmbeds,
     isEmbed,
+    setEmbedAttrs,
 } from '../utils/embeds.js';
 
 export const embedIdsKey = new PluginKey('embedIds');
@@ -172,15 +173,16 @@ export function insertEmbed(editor, { type = '', data = {}, inline = false } = {
 /**
  * @name updateEmbed
  * @description Remplace les réglages d'un bloc (et son type s'il est donné).
- * Rend false si aucun bloc ne porte cet identifiant.
+ * Le bloc garde sa sélection. Rend false si aucun bloc ne porte cet identifiant.
  */
 export function updateEmbed(editor, id, { type, data } = {}) {
     const found = editor ? embedPosition(editor.state.doc, id) : null;
     if (!found) return false;
-    const attrs = { ...found.node.attrs };
+    const attrs = {};
     if (data !== undefined && data !== null) attrs.data = embedDataText(data);
     if (type) attrs.type = String(type);
-    editor.view.dispatch(editor.state.tr.setNodeMarkup(found.pos, undefined, attrs));
+    // Sans remplacer le nœud (setNodeMarkup le remplace et perd la sélection du bloc)
+    editor.view.dispatch(setEmbedAttrs(editor.state.tr, found.pos, attrs));
     return true;
 }
 

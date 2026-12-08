@@ -86,6 +86,20 @@ export function embedPosition(doc, id) {
 }
 
 /**
+ * Pose les réglages d'un bloc sans le remplacer : un pas d'attribut par
+ * réglage qui change. Le bloc reste le même nœud, donc une sélection posée
+ * dessus (clic, poignée) le reste aussi, et la variable selectedEmbed suit.
+ */
+export function setEmbedAttrs(tr, pos, attrs = {}) {
+    const node = tr.doc.nodeAt(pos);
+    if (!node) return tr;
+    Object.keys(attrs).forEach(name => {
+        if (node.attrs[name] !== attrs[name]) tr.setNodeAttribute(pos, name, attrs[name]);
+    });
+    return tr;
+}
+
+/**
  * @name embedsWithoutId
  * @description Positions des blocs à qui il faut un identifiant : ceux qui
  * n'en ont pas, et ceux qui portent celui d'un bloc qui les précède (un bloc
