@@ -4054,12 +4054,15 @@ export default {
 
         /* Curseur posé entre deux blocs, devant ou derrière un bloc sans texte
            (bloc embarqué, image, tableau) : un trait vertical qui clignote, comme
-           le curseur du texte, au lieu de la barre horizontale de ProseMirror */
-        > .ProseMirror-gapcursor::after {
+           le curseur du texte, au lieu de la barre horizontale de ProseMirror.
+           Sélecteur sur div : il passe devant toute règle .ProseMirror-gapcursor
+           de même niveau chargée après (styles de Tiptap, CSS du projet), qui
+           redonnait sinon sa largeur et son trait du haut (un coin) */
+        > div.ProseMirror-gapcursor::after {
             top: -0.6em;
             width: 0;
             height: 1.2em;
-            border-top: none;
+            border-top: 0 none;
             border-left: 1px solid currentColor;
         }
 
