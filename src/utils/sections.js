@@ -113,10 +113,11 @@ export function dropTargets(doc, section) {
  * @name stepTarget
  * @description Où poser la section pour la monter (`up`) ou la descendre
  * (`down`) d'un cran : la position avant la section qui la précède, ou après
- * celle qui la suit. null si elle est déjà en tête ou en fin.
+ * celle qui la suit. null si elle est déjà en tête ou en fin. `targets` : les
+ * places d'un autre bloc (utils/blocks, blockTargets), triées ; celles de la
+ * section par défaut.
  */
-export function stepTarget(doc, section, direction) {
-    const targets = dropTargets(doc, section);
+export function stepTarget(doc, section, direction, targets = dropTargets(doc, section)) {
     if (direction === 'up') {
         const before = targets.filter(pos => pos < section.from);
         return before.length ? before[before.length - 1] : null;

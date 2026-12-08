@@ -309,3 +309,12 @@ test('sectionIdsPlugin : rien pour une modification venue de Yjs, ni en lecture 
     const readonly = EditorState.create({ doc: base, plugins: [plugin(false)] });
     assert.deepEqual(ids(readonly.apply(insert(readonly)).doc), [null, 'x', null]);
 });
+
+test('stepTarget : un bloc seul monte ou descend d’un cran parmi les places données', () => {
+    const targets = [0, 10, 20, 30];
+    const block = { from: 10, to: 20 };
+    assert.equal(stepTarget(null, block, 'up', targets), 0);
+    assert.equal(stepTarget(null, block, 'down', targets), 30);
+    assert.equal(stepTarget(null, { from: 0, to: 10 }, 'up', targets), null);
+    assert.equal(stepTarget(null, { from: 20, to: 30 }, 'down', targets), null);
+});

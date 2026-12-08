@@ -6,6 +6,7 @@
 
         <button
             v-if="handleStyle"
+            ref="handle"
             type="button"
             class="block-controls__handle"
             :class="{ '-active': !!drag }"
@@ -34,6 +35,25 @@
             :info="ghostInfo"
         />
         <div v-else-if="lineStyle" class="block-controls__drop" :style="lineStyle"></div>
+
+        <!-- Clic sur la poignée : le bloc sélectionné et ses actions -->
+        <div v-if="menu" ref="menu" class="block-controls__menu" :style="menuStyle" @mousedown.prevent>
+            <template v-for="(item, index) in menuItems">
+                <div v-if="item.separator" :key="`sep-${index}`" class="block-controls__menu-separator"></div>
+                <button
+                    v-else
+                    :key="item.key"
+                    type="button"
+                    class="block-controls__menu-item"
+                    :class="{ '-danger': item.danger }"
+                    :disabled="item.disabled"
+                    @click="runMenu(item)"
+                >
+                    <i class="block-controls__menu-icon" :class="item.icon"></i>
+                    <span>{{ item.label }}</span>
+                </button>
+            </template>
+        </div>
     </div>
 </template>
 
@@ -52,7 +72,9 @@
 // ligne, celle d'un bloc sans texte (image, tableau, bloc embarqué) en haut de
 // ce qu'il dessine (la carte d'un bloc embarqué, l'image), pas de sa boîte, que
 // le gabarit du projet peut décaler. Un clic sur la poignée, sans glisser,
-// sélectionne le bloc en entier.
+// sélectionne le bloc en entier et ouvre son menu : monter ou descendre d'un
+// cran (aux mêmes places que le glisser), supprimer (la section entière pour
+// un titre H2 / H3).
 // Le repère de dépôt est une ligne dans l'interstice où le bloc va se poser
 // (couleur : prop dropGhostColor, sinon --rich-drop-ghost-color), aussi pour
 // un bloc glissé depuis la page (événement richDrop de l'éditeur) ; avec le
@@ -61,10 +83,11 @@
 // redimensionnement et quand le document change, jamais à chaque mouvement de
 // la souris.
 import { unref } from 'vue';
+import { computePosition, flip, shift, offset } from '@floating-ui/dom';
 import { NodeSelection } from '@tiptap/pm/state';
 import { currentLang } from '../i18n/lang.js';
 import { applyBlockMove } from '../extensions/Sections.js';
-import { dropTargets, nearestTarget, sectionLevel, sectionStartingAt } from '../utils/sections.js';
+import { dropTargets, nearestTarget, sectionLevel, sectionStartingAt, stepTarget } from '../utils/sections.js';
 
 const HANDLE_WIDTH = 18;
 const HANDLE_HEIGHT = 24;
@@ -103,6 +126,8 @@ export default {
             handle: null, // { top, left } de la poignée
             drag: null,
             external: null, // bloc glissé depuis la page : { y, points, target, payload }
+            menu: null, // menu de la poignée : { el, kind, up, down }
+            menuStyle: null,
         };
     },
     computed: {
@@ -110,6 +135,24 @@ export default {
             const fr = currentLang() === 'fr';
             if (this.blockKind === 'section') return fr ? 'Déplacer la section' : 'Move section';
             return fr ? 'Déplacer le bloc' : 'Move block';
+        },
+        // Les actions du menu de la poignée, dans la langue de l'app
+        menuItems() {
+            const menu = this.menu;
+            if (!menu) return [];
+            const fr = currentLang() === 'fr';
+            const section = menu.kind === 'section';
+            return [
+                { key: 'up', label: fr ? 'Monter' : 'Move up', icon: 'fas fa-arrow-up', disabled: menu.up == null },
+                { key: 'down', label: fr ? 'Descendre' : 'Move down', icon: 'fas fa-arrow-down', disabled: menu.down == null },
+                { separator: true },
+                {
+                    key: 'delete',
+                    label: section ? (fr ? 'Supprimer la section' : 'Delete section') : fr ? 'Supprimer' : 'Delete',
+                    icon: 'fas fa-trash',
+                    danger: true,
+                },
+            ];
         },
         handleStyle() {
             if (!this.handle) return null;
@@ -206,6 +249,7 @@ export default {
         window.addEventListener('resize', this.onViewportChange);
     },
     beforeUnmount() {
+        this.closeMenu();
         this.detach(this.editor);
         window.removeEventListener('scroll', this.onScroll, true);
         window.removeEventListener('resize', this.onViewportChange);
@@ -231,6 +275,7 @@ export default {
             this.dropEvent = null;
         },
         reset() {
+            this.closeMenu();
             this.probeEl = null;
             this.stopDrag();
             this.clearExternal();
@@ -286,7 +331,7 @@ export default {
         /* Survol */
 
         onEditorMove(event) {
-            if (this.drag || this.external) return;
+            if (this.drag || this.external || this.menu) return;
             if (!this.editor.isEditable) {
                 this.hide();
                 return;
@@ -318,7 +363,7 @@ export default {
             this.measureHandle();
         },
         scheduleHide() {
-            if (this.drag) return;
+            if (this.drag || this.menu) return;
             clearTimeout(this.hideTimer);
             this.hideTimer = setTimeout(this.hide, HIDE_DELAY);
         },
@@ -338,7 +383,10 @@ export default {
         // suit le bloc pendant un glisser)
         onScroll() {
             if (this.drag?.active || this.external) this.onViewportChange();
-            else if (!this.drag) this.hide();
+            else if (!this.drag) {
+                this.closeMenu();
+                this.hide();
+            }
         },
         onViewportChange() {
             // Le document a pu changer : un paragraphe devenu titre, un bloc retiré
@@ -490,9 +538,10 @@ export default {
             const drag = this.drag;
             this.stopDrag();
             if (!drag) return;
-            // Un clic, sans glisser : le bloc est sélectionné en entier
+            // Un clic, sans glisser : le bloc est sélectionné en entier, et son menu s'ouvre
             if (!drag.active) {
                 this.selectBlock(drag.el);
+                this.openMenu(drag.el);
                 return;
             }
             // Le document a pu changer pendant le glisser (modification d'un
@@ -515,6 +564,68 @@ export default {
         cancelDrag() {
             this.stopDrag();
             this.hide();
+        },
+
+        /* Menu de la poignée */
+
+        // Les places où monter ou descendre le bloc d'un cran (celles du glisser), relues du document
+        stepTargets(block) {
+            const doc = this.editor.state.doc;
+            const targets = block.kind === 'section' ? undefined : this.dragDrop?.blockTargets(doc) || [];
+            return { up: stepTarget(doc, block, 'up', targets), down: stepTarget(doc, block, 'down', targets) };
+        },
+        openMenu(element) {
+            const block = this.resolveBlock(element);
+            this.closeMenu();
+            if (!block || !this.editor.isEditable) return;
+            this.menu = { el: element, kind: block.kind, ...this.stepTargets(block) };
+            this.menuStyle = { visibility: 'hidden' };
+            document.addEventListener('mousedown', this.onMenuOutside, true);
+            window.addEventListener('keydown', this.onMenuKey);
+            this.$nextTick(this.placeMenu);
+        },
+        async placeMenu() {
+            const { handle, menu } = this.$refs;
+            if (!handle || !menu) return;
+            const { x, y } = await computePosition(handle, menu, {
+                placement: 'bottom-start',
+                strategy: 'fixed',
+                middleware: [offset(4), flip(), shift({ padding: 8 })],
+            });
+            if (this.menu) this.menuStyle = { top: `${y}px`, left: `${x}px` };
+        },
+        closeMenu() {
+            if (!this.menu) return;
+            this.menu = null;
+            this.menuStyle = null;
+            document.removeEventListener('mousedown', this.onMenuOutside, true);
+            window.removeEventListener('keydown', this.onMenuKey);
+        },
+        onMenuOutside(event) {
+            if (this.$refs.menu?.contains(event.target) || this.$refs.handle?.contains(event.target)) return;
+            this.closeMenu();
+            this.scheduleHide();
+        },
+        onMenuKey(event) {
+            if (event.key !== 'Escape') return;
+            this.closeMenu();
+            this.editor.view.focus();
+        },
+        // Le document a pu changer depuis l'ouverture (autre participant) : bloc et places relus
+        runMenu(item) {
+            const element = this.menu?.el;
+            this.closeMenu();
+            this.hide();
+            const block = element ? this.resolveBlock(element) : null;
+            if (item.disabled || !block || !this.editor.isEditable) return;
+            if (item.key === 'delete') {
+                const { state, view } = this.editor;
+                view.dispatch(state.tr.delete(block.from, block.to).scrollIntoView());
+            } else {
+                const target = this.stepTargets(block)[item.key];
+                if (target != null) applyBlockMove(this.editor, block, target);
+            }
+            this.editor.view.focus();
         },
         stopDrag() {
             this.drag = null;
@@ -620,5 +731,60 @@ export default {
     border-radius: 2px;
     background-color: var(--drop-line-color, #1784de);
     pointer-events: none;
+}
+
+/* Menu de la poignée : même aspect que le menu des tableaux (TableContextMenu) */
+.block-controls__menu {
+    position: fixed;
+    min-width: 180px;
+    padding: 4px;
+    display: flex;
+    flex-direction: column;
+    background: white;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    pointer-events: auto;
+}
+
+.block-controls__menu-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    padding: 6px 10px;
+    border: none;
+    border-radius: 4px;
+    background: transparent;
+    color: #1f2329;
+    font-size: 13px;
+    text-align: left;
+    cursor: pointer;
+}
+
+.block-controls__menu-item:hover:not(:disabled) {
+    background: #f2f4f7;
+}
+
+.block-controls__menu-item:disabled {
+    opacity: 0.4;
+    cursor: default;
+}
+
+.block-controls__menu-item.-danger {
+    color: #d64545;
+}
+
+.block-controls__menu-icon {
+    width: 14px;
+    font-size: 11px;
+    text-align: center;
+    opacity: 0.7;
+}
+
+.block-controls__menu-separator {
+    height: 1px;
+    margin: 4px 6px;
+    background: #ebecf0;
 }
 </style>

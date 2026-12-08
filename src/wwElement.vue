@@ -4052,6 +4052,17 @@ export default {
             margin-top: 0.75em;
         }
 
+        /* Curseur posé entre deux blocs, devant ou derrière un bloc sans texte
+           (bloc embarqué, image, tableau) : un trait vertical qui clignote, comme
+           le curseur du texte, au lieu de la barre horizontale de ProseMirror */
+        > .ProseMirror-gapcursor::after {
+            top: -0.6em;
+            width: 0;
+            height: 1.2em;
+            border-top: none;
+            border-left: 1px solid currentColor;
+        }
+
         /* Bloc de texte sélectionné en entier (clic sur sa poignée) : un fond
            léger, de la couleur du repère de dépôt. Les blocs embarqués
            et les images se montrent sélectionnés par leur gabarit (contexte
