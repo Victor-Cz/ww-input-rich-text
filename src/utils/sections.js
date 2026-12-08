@@ -148,12 +148,13 @@ export function moveSection(tr, section, target) {
 /**
  * @name selectionAfterMove
  * @description La sélection dans le document déplacé (`doc`, titre à
- * `start`) : elle suit la section si elle y était, sinon le curseur se pose
- * au début du titre de la section.
+ * `start`) : elle suit la section (ou le bloc) si elle y était, sinon le
+ * curseur se pose au début de son titre (ou de son texte).
  */
 export function selectionAfterMove(selection, section, start, doc) {
     const moved = pos => start + (pos - section.from);
-    if (selection.from < section.from || selection.to > section.to) return TextSelection.create(doc, start + 1);
+    // Au début du bloc : dans le texte de son premier paragraphe pour une liste ou une citation
+    if (selection.from < section.from || selection.to > section.to) return TextSelection.near(doc.resolve(start + 1));
     if (selection instanceof NodeSelection) return NodeSelection.create(doc, moved(selection.from));
     return TextSelection.between(doc.resolve(moved(selection.anchor)), doc.resolve(moved(selection.head)));
 }

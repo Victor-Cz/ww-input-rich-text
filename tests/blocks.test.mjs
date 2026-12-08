@@ -42,21 +42,29 @@ const posOf = (d, index) => {
     return found;
 };
 
-test('images, tableaux et blocs embarqués se déplacent seuls ; pas les titres ni le texte', () => {
+test('tout bloc de premier niveau se déplace seul, sauf les titres H1 à H3, le frontmatter et les notes', () => {
     assert.equal(blockKind(img('a.png')), 'image');
     assert.equal(blockKind(table()), 'table');
     assert.equal(blockKind(embed('chart', {})), 'embed');
-    assert.equal(blockKind(h(2, 'Titre')), null);
-    assert.equal(blockKind(p('texte')), null);
+    assert.equal(blockKind(p('texte')), 'block');
+    assert.equal(blockKind(h(4, 'Détail')), 'block');
+    assert.equal(blockKind(h(1, 'Titre')), null);
+    assert.equal(blockKind(h(2, 'Section')), null);
+    assert.equal(blockKind(h(3, 'Sous-section')), null);
+    assert.equal(blockKind(fm()), null);
+    assert.equal(blockKind(note('objectif')), null);
     assert.equal(blockKind(null), null);
 });
 
 test('le bloc à une position de premier niveau, avec sa plage', () => {
-    const d = doc(p('intro'), img('a.png'), table(), p('fin'));
+    const d = doc(p('intro'), img('a.png'), table(), h(2, 'Section'), p('fin'));
     const image = blockAt(d, posOf(d, 1));
-    assert.deepEqual(image, { kind: 'image', from: posOf(d, 1), to: posOf(d, 2) });
-    assert.deepEqual(blockAt(d, posOf(d, 2)), { kind: 'table', from: posOf(d, 2), to: posOf(d, 3) });
-    assert.equal(blockAt(d, posOf(d, 0)), null);
+    assert.deepEqual(image, { kind: 'image', from: posOf(d, 1), to: posOf(d, 2), atom: true });
+    assert.deepEqual(blockAt(d, posOf(d, 2)), { kind: 'table', from: posOf(d, 2), to: posOf(d, 3), atom: true });
+    // Un paragraphe se déplace seul, son texte reste éditable après (pas atom)
+    assert.deepEqual(blockAt(d, posOf(d, 0)), { kind: 'block', from: 0, to: posOf(d, 1), atom: false });
+    // Un titre H2 déplace sa section, pas lui seul
+    assert.equal(blockAt(d, posOf(d, 3)), null);
     // Une position dans un bloc n'est pas au premier niveau
     assert.equal(blockAt(d, posOf(d, 2) + 2), null);
     assert.equal(blockAt(d, -1), null);
@@ -85,6 +93,17 @@ test('ce que lit le gabarit du fantôme', () => {
         data: { src: 'a.png', alt: 'alt' },
     });
     assert.deepEqual(blockInfo(d, blockAt(d, posOf(d, 3))), { kind: 'table', type: 'table', data: {} });
+    const text = doc(p('Un paragraphe'), h(4, 'Détail'));
+    assert.deepEqual(blockInfo(text, blockAt(text, 0)), {
+        kind: 'block',
+        type: 'paragraph',
+        data: { text: 'Un paragraphe' },
+    });
+    assert.deepEqual(blockInfo(text, blockAt(text, posOf(text, 1))), {
+        kind: 'block',
+        type: 'h4',
+        data: { text: 'Détail' },
+    });
     assert.deepEqual(blockInfo(d, { kind: 'section', from: 0, to: posOf(d, 1) }), {
         kind: 'section',
         type: 'h3',

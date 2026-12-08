@@ -1757,17 +1757,17 @@ export default {
             defaultValue: false,
             bindable: true,
             description: {
-                en: 'A handle on hover moves images, tables and embedded blocks, like the H2 / H3 handle moves a section; a drop ghost shows where the block lands. Elements of the page carrying data-rich-drop can be dropped into the text and become embedded blocks (needs Embedded blocks). Loaded only when enabled.',
-                fr: "Une poignée au survol déplace les images, tableaux et blocs embarqués, comme celle des H2 / H3 déplace une section ; un emplacement fantôme montre où le bloc se pose. Les éléments de la page qui portent data-rich-drop se déposent dans le texte et deviennent des blocs embarqués (Blocs embarqués requis). Chargé seulement si l'option est active.",
+                en: 'A handle on hover moves every block on its own (paragraph, list, quote, image, table, embedded block…), like the H2 / H3 handle moves a section; a drop ghost shows where the block lands. Elements of the page carrying data-rich-drop can be dropped into the text and become embedded blocks (needs Embedded blocks). Loaded only when enabled.',
+                fr: "Une poignée au survol déplace chaque bloc seul (paragraphe, liste, citation, image, tableau, bloc embarqué…), comme celle des H2 / H3 déplace une section ; un emplacement fantôme montre où le bloc se pose. Les éléments de la page qui portent data-rich-drop se déposent dans le texte et deviennent des blocs embarqués (Blocs embarqués requis). Chargé seulement si l'option est active.",
             },
             /* wwEditor:start */
             bindingValidation: {
                 type: 'boolean',
-                tooltip: 'true: images, tables and embedded blocks get a move handle, and page elements with data-rich-drop can be dropped in',
+                tooltip: 'true: every block gets a move handle, and page elements with data-rich-drop can be dropped in',
             },
             propertyHelp: {
                 tooltip:
-                    'Move handle for images, tables and embedded blocks, drop ghost, and drops from the page: give an element the attribute data-rich-drop = {"type":"chart","data":{…}} and draggable = true. Edition only.',
+                    'Move handle for every block, drop ghost, and drops from the page: give an element the attribute data-rich-drop = {"type":"chart","data":{…}} and draggable = true. Edition only.',
             },
             /* wwEditor:end */
         },

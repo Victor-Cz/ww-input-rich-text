@@ -41,14 +41,19 @@
 <script>
 // Poignée des blocs au survol : celle des titres H2 / H3 toujours, et avec le
 // glisser-déposer (prop dragDrop : le module extensions/DragDrop, chargé si
-// enableDragDrop est actif) celle des images, tableaux et blocs embarqués.
+// enableDragDrop est actif) celle de tous les autres blocs de premier niveau
+// (paragraphes, listes, citations, images, tableaux, blocs embarqués…).
 // La glisser déplace le bloc : un titre emmène sa section (le H2 avec ses
 // sous-sections, le H3 avec son texte), un autre bloc se déplace seul. Un H2
 // se pose entre les sections H2, un H3 entre les sous-sections
 // (utils/sections) ; un autre bloc entre deux blocs de premier niveau
-// (utils/blocks). Le repère de dépôt est une ligne, ou avec le glisser-déposer
-// l'emplacement fantôme, qui montre aussi où se pose un bloc glissé depuis la
-// page (événement richDrop de l'éditeur). Pas d'infobulle. Mesures de mise en
+// (utils/blocks). Toutes les poignées sont sur une même colonne, juste avant
+// le début du texte, quelle que soit la façon dont le projet décale ses blocs
+// (marge ou padding) : celle d'un bloc de texte est centrée sur sa première
+// ligne, celle d'un bloc sans texte (image, tableau, bloc embarqué) en haut.
+// Le repère de dépôt est une ligne, ou avec le glisser-déposer l'emplacement
+// fantôme, qui montre aussi où se pose un bloc glissé depuis la page
+// (événement richDrop de l'éditeur). Pas d'infobulle. Mesures de mise en
 // page seulement quand le bloc survolé change, au défilement, au
 // redimensionnement et quand le document change, jamais à chaque mouvement de
 // la souris.
@@ -61,6 +66,7 @@ const HANDLE_HEIGHT = 24;
 const HANDLE_GAP = 6; // entre la poignée et le bloc
 const TABLE_HANDLE_GAP = 10; // laisse la place aux poignées des lignes du tableau
 const BLOCK_HANDLE_TOP = 4; // bloc sans ligne de texte (image, tableau…) : poignée en haut
+const TEXT_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']); // où se lit le début du texte
 const DRAG_THRESHOLD = 4; // px avant de considérer que l'on déplace (vs. simple clic)
 const HIDE_DELAY = 150; // laisse le temps d'atteindre la poignée depuis le bloc
 const LEAVE_DELAY = 60; // un glisser venu de la page passe d'élément en élément : pas de clignement
@@ -80,7 +86,8 @@ export default {
     data() {
         return {
             blockEl: null, // bloc de premier niveau survolé (élément du DOM de l'éditeur)
-            blockKind: null, // section, image, table, embed
+            blockKind: null, // section, image, table, embed, block
+            blockAtom: false, // bloc sans texte : poignée en haut, pas sur la première ligne
             handle: null, // { top, left } de la poignée
             drag: null,
             external: null, // bloc glissé depuis la page : { y, points, target, payload }
@@ -218,12 +225,26 @@ export default {
 
         /* Blocs du document */
 
-        // Le bloc de premier niveau qui contient l'élément survolé
+        // Le bloc de premier niveau qui contient l'élément survolé. Sans instanceof :
+        // dans l'éditeur WeWeb, la page vit dans une iframe
         topLevelElement(target) {
             const dom = this.editor.view.dom;
-            let element = target instanceof Element ? target : null;
+            let element = target?.nodeType === 1 ? target : null;
             while (element && element.parentElement !== dom) element = element.parentElement;
             return element;
+        },
+        // Souris dans la marge ou entre deux blocs (sur l'éditeur lui-même) : le
+        // bloc de premier niveau à cette hauteur, pour que la poignée reste là
+        // quand on va la chercher
+        topLevelElementAt(y) {
+            const view = this.editor.view;
+            const box = view.dom.getBoundingClientRect();
+            const found = view.posAtCoords({ left: box.left + box.width / 2, top: y });
+            if (!found) return null;
+            const pos = found.inside >= 0 ? found.inside : found.pos;
+            const $pos = view.state.doc.resolve(pos);
+            const element = view.nodeDOM($pos.depth ? $pos.before(1) : pos);
+            return element?.parentElement === view.dom ? element : null;
         },
         topLevelPos(element) {
             const view = this.editor.view;
@@ -255,15 +276,20 @@ export default {
                 this.hide();
                 return;
             }
-            const element = this.topLevelElement(event.target);
+            const element =
+                event.target === this.editor.view.dom
+                    ? this.topLevelElementAt(event.clientY)
+                    : this.topLevelElement(event.target);
             if (element && element === this.blockEl && this.handle) {
                 this.cancelHide();
                 return;
             }
             // Sorte relue seulement quand l'élément survolé change (ou le document)
             if (element !== this.probeEl) {
+                const block = element ? this.resolveBlock(element) : null;
                 this.probeEl = element;
-                this.probeKind = element ? this.resolveBlock(element)?.kind || null : null;
+                this.probeKind = block?.kind || null;
+                this.probeAtom = !!block?.atom;
             }
             const kind = this.probeKind;
             if (!kind) {
@@ -273,6 +299,7 @@ export default {
             this.cancelHide();
             this.blockEl = element;
             this.blockKind = kind;
+            this.blockAtom = this.probeAtom;
             this.measureHandle();
         },
         scheduleHide() {
@@ -286,6 +313,7 @@ export default {
         hide() {
             this.blockEl = null;
             this.blockKind = null;
+            this.blockAtom = false;
             this.handle = null;
         },
 
@@ -315,19 +343,27 @@ export default {
                 return;
             }
             const rect = element.getBoundingClientRect();
-            if (this.blockKind !== 'section') {
-                const gap = this.blockKind === 'table' ? TABLE_HANDLE_GAP : HANDLE_GAP;
-                this.handle = { top: rect.top + BLOCK_HANDLE_TOP, left: rect.left - HANDLE_WIDTH - gap };
+            const gap = this.blockKind === 'table' ? TABLE_HANDLE_GAP : HANDLE_GAP;
+            const left = this.textLeft(element) - HANDLE_WIDTH - gap;
+            if (this.blockAtom) {
+                this.handle = { top: rect.top + BLOCK_HANDLE_TOP, left };
                 return;
             }
-            // Titre : poignée centrée sur sa première ligne
+            // Bloc de texte (titre, paragraphe, liste…) : poignée centrée sur sa première ligne
             const style = getComputedStyle(element);
             const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2 || HANDLE_HEIGHT;
             const paddingTop = parseFloat(style.paddingTop) || 0;
-            this.handle = {
-                top: rect.top + paddingTop + (lineHeight - HANDLE_HEIGHT) / 2,
-                left: rect.left - HANDLE_WIDTH - HANDLE_GAP,
-            };
+            this.handle = { top: rect.top + paddingTop + (lineHeight - HANDLE_HEIGHT) / 2, left };
+        },
+        // Le bord gauche du texte : celui du premier paragraphe ou titre de premier
+        // niveau (marge et padding compris), la colonne commune à toutes les
+        // poignées ; à défaut, le début du contenu du bloc lui-même
+        textLeft(element) {
+            const reference =
+                Array.from(this.editor.view.dom.children).find(child => TEXT_TAGS.has(child.tagName)) || element;
+            const rect = reference.getBoundingClientRect();
+            const style = getComputedStyle(reference);
+            return rect.left + (parseFloat(style.borderLeftWidth) || 0) + (parseFloat(style.paddingLeft) || 0);
         },
         rectAt(pos) {
             const dom = this.editor.view.nodeDOM(pos);

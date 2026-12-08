@@ -131,9 +131,10 @@ function closeUndoGroup(state) {
  * @description Déplace le bloc à `target`, en une transaction qui est à elle
  * seule un pas d'annulation. Une section (`kind` absent ou `section`) emmène
  * son titre et son corps : la sélection la suit si elle y était, sinon le
- * curseur se pose au début de son titre. Un autre bloc (image, tableau, bloc
- * embarqué, cf. utils/blocks) se déplace seul et reste sélectionné. Faux si
- * rien ne bouge.
+ * curseur se pose au début de son titre. Un autre bloc (cf. utils/blocks) se
+ * déplace seul : un bloc sans texte (`atom` : image, tableau, bloc embarqué)
+ * reste sélectionné, un bloc de texte (paragraphe, liste…) garde la sélection
+ * comme une section. Faux si rien ne bouge.
  */
 export function applyBlockMove(editor, block, target) {
     const view = editor.view;
@@ -141,10 +142,9 @@ export function applyBlockMove(editor, block, target) {
     const tr = state.tr;
     const start = moveSection(tr, block, target);
     if (start == null) return false;
-    const selection =
-        block.kind && block.kind !== 'section'
-            ? NodeSelection.create(tr.doc, start)
-            : selectionAfterMove(state.selection, block, start, tr.doc);
+    const selection = block.atom
+        ? NodeSelection.create(tr.doc, start)
+        : selectionAfterMove(state.selection, block, start, tr.doc);
     tr.setSelection(selection).scrollIntoView();
     // Comme le déplacement d'une ligne de tableau : groupe fermé avant et après
     closeUndoGroup(state);

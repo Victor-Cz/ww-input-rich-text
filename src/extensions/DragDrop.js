@@ -13,9 +13,12 @@
  *   dépôt : un bandeau en pointillés, ou le gabarit « Drop ghost » du projet ;
  * - le dépôt depuis la page : un élément qui porte `data-rich-drop` (et
  *   `draggable="true"`) devient un bloc embarqué là où il est lâché (useEmbeds
- *   doit être actif). L'extension capte ce glisser avant ProseMirror et sa
- *   ligne de dépôt (dropcursor), et le signale par l'événement `richDrop` de
- *   l'éditeur : `{ phase: 'over' | 'leave' | 'drop', event, payload }`.
+ *   doit être actif). L'extension capte ce glisser au niveau du document,
+ *   avant ProseMirror, sa ligne de dépôt (dropcursor) et les blocs embarqués
+ *   ou images survolés (leurs vues de nœud gardent pour elles les glisser qui
+ *   les traversent), partout sur l'élément (sous le texte compris), et le
+ *   signale par l'événement `richDrop` de l'éditeur :
+ *   `{ phase: 'over' | 'leave' | 'drop', event, payload }`.
  *
  * Un glisser de texte ou de fichier reste à ProseMirror, avec sa ligne.
  *
@@ -39,8 +42,15 @@ let dragged = null;
 // Écouteurs de départ, un par document (page, ou iframe de l'éditeur WeWeb)
 const listeners = new WeakMap();
 
+// Sans instanceof : dans l'éditeur WeWeb, la page vit dans une iframe et ses
+// éléments ne sont pas des Element de la fenêtre du composant
+const closestOf = (target, selector) => (typeof target?.closest === 'function' ? target.closest(selector) : null);
+
+// La zone de dépôt : tout l'élément (en-tête, texte et place libre dessous)
+const ZONE = '.ww-rich-text';
+
 function onDragStart(event) {
-    const source = event.target instanceof Element ? event.target.closest('[data-rich-drop]') : null;
+    const source = closestOf(event.target, '[data-rich-drop]');
     const payload = source ? parseDropPayload(source.getAttribute('data-rich-drop')) : null;
     if (!payload || !event.dataTransfer) return;
     dragged = payload;
@@ -74,52 +84,61 @@ const carriesBlock = event => Array.from(event.dataTransfer?.types || []).includ
 
 export const DragDrop = Extension.create({
     name: 'richDragDrop',
-    // Avant la ligne de dépôt de Tiptap (dropcursor) : un bloc venu de la page ne la montre pas
-    priority: 1000,
 
     addProseMirrorPlugins() {
         const editor = this.editor;
         const emit = (phase, event, payload = null) => editor.emit(DROP_EVENT, { phase, event, payload });
-        const over = (view, event) => {
-            if (!carriesBlock(event)) return false;
-            event.preventDefault();
-            if (event.dataTransfer) event.dataTransfer.dropEffect = editor.isEditable ? 'copy' : 'none';
-            if (editor.isEditable) emit('over', event, dragged);
-            return true;
-        };
         return [
             new Plugin({
                 key: dragDropKey,
                 view(view) {
                     const doc = view.dom.ownerDocument;
+                    // Un glisser de bloc au-dessus de cet éditeur : le texte, ou le reste de l'élément
+                    const inZone = event => {
+                        if (!carriesBlock(event)) return false;
+                        const zone = closestOf(view.dom, ZONE) || view.dom;
+                        return typeof zone.contains === 'function' && zone.contains(event.target);
+                    };
+                    // En capture sur le document : ni ProseMirror, ni sa ligne de dépôt, ni une
+                    // vue de nœud (bloc embarqué, image) ne voient ce glisser
+                    const over = event => {
+                        if (!inZone(event)) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        if (event.dataTransfer) event.dataTransfer.dropEffect = editor.isEditable ? 'copy' : 'none';
+                        if (editor.isEditable) emit('over', event, dragged);
+                    };
+                    const leave = event => {
+                        if (!inZone(event)) return;
+                        event.stopPropagation();
+                        emit('leave', event);
+                    };
+                    const drop = event => {
+                        if (!inZone(event)) return;
+                        event.preventDefault();
+                        event.stopPropagation();
+                        const payload = parseDropPayload(event.dataTransfer.getData(DROP_MIME)) || dragged;
+                        dragged = null;
+                        if (editor.isEditable) emit('drop', event, payload);
+                    };
                     const end = event => emit('leave', event);
+                    const handlers = [
+                        ['dragenter', over, true],
+                        ['dragover', over, true],
+                        ['dragleave', leave, true],
+                        ['drop', drop, true],
+                        ['dragend', end, false],
+                    ];
                     listen(doc);
-                    doc.addEventListener('dragend', end);
+                    handlers.forEach(([name, handler, capture]) => doc.addEventListener(name, handler, capture));
                     return {
                         destroy() {
                             unlisten(doc);
-                            doc.removeEventListener('dragend', end);
+                            handlers.forEach(([name, handler, capture]) =>
+                                doc.removeEventListener(name, handler, capture)
+                            );
                         },
                     };
-                },
-                props: {
-                    handleDOMEvents: {
-                        dragenter: over,
-                        dragover: over,
-                        dragleave(view, event) {
-                            if (!carriesBlock(event)) return false;
-                            emit('leave', event);
-                            return true;
-                        },
-                        drop(view, event) {
-                            if (!carriesBlock(event)) return false;
-                            event.preventDefault();
-                            const payload = parseDropPayload(event.dataTransfer.getData(DROP_MIME)) || dragged;
-                            dragged = null;
-                            if (editor.isEditable) emit('drop', event, payload);
-                            return true;
-                        },
-                    },
                 },
             }),
         ];

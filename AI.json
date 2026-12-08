@@ -365,7 +365,7 @@
         },
         {
             "name": "enableDragDrop",
-            "description": "Drag and drop of blocks. A handle on hover moves images, tables and embedded blocks on their own (H2 / H3 headings always move their whole section), and a drop ghost shows where the block lands instead of a line. Page elements carrying the attribute data-rich-drop (a JSON object { type, data }) and draggable=\"true\" can be dropped into the text: they become embedded blocks (needs useEmbeds). The code is loaded only when this is true; editing only (not readonly, not inside the WeWeb editor).",
+            "description": "Drag and drop of blocks. A handle on hover moves every top-level block on its own — paragraphs, lists, quotes, H4-H6, images, tables, embedded blocks (H2 / H3 headings always move their whole section; H1, frontmatter and section notes never move); all handles sit on one column just before the text, and a drop ghost shows where the block lands instead of a line. Page elements carrying the attribute data-rich-drop (a JSON object { type, data }) and draggable=\"true\" can be dropped anywhere on the element (over the text, an embedded block, or the free space below it): they become embedded blocks (needs useEmbeds). The code is loaded only when this is true; editing only (not readonly, not inside the WeWeb editor).",
             "type": "boolean",
             "defaultValue": false
         },
