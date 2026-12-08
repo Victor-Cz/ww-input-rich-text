@@ -50,8 +50,19 @@ export default {
 </script>
 
 <style scoped>
+/* Le gabarit garde ses styles : rien du texte ne s'hérite (les règles du
+   texte l'excluent déjà, cf. wwElement), on repart des valeurs de la page */
 .embed-node {
     display: block;
+    font-size: 1rem;
+    font-weight: normal;
+    font-style: normal;
+    line-height: normal;
+    letter-spacing: normal;
+    text-align: start;
+    text-decoration: none;
+    text-transform: none;
+    white-space: normal;
 }
 
 .embed-node.-inline {

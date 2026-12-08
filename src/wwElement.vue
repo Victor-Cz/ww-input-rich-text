@@ -629,6 +629,15 @@ export default {
             readonly: true,
         });
 
+        // Le bloc embarqué sélectionné dans le texte (useEmbeds) : { id, type, data, inline }, null sinon
+        const { value: selectedEmbed, setValue: _setSelectedEmbed } = wwLib.wwVariable.useComponentVariable({
+            uid: props.uid,
+            name: 'selectedEmbed',
+            type: 'object',
+            defaultValue: null,
+            readonly: true,
+        });
+
         // Wrap setters to silently ignore calls after variable cleanup
         let _isDestroyed = false;
         onBeforeUnmount(() => { _isDestroyed = true; });
@@ -653,6 +662,7 @@ export default {
         const setVersions = unlessSame(versions, _setVersions);
         const setContributors = unlessSame(contributors, _setContributors);
         const setIsEmpty = unlessSame(isEmpty, _setIsEmpty);
+        const setSelectedEmbed = unlessSame(selectedEmbed, _setSelectedEmbed);
 
 
         /* wwEditor:start */
@@ -728,6 +738,8 @@ export default {
             setContributors,
             isEmpty,
             setIsEmpty,
+            selectedEmbed,
+            setSelectedEmbed,
             randomUid,
             /* wwEditor:start */
             createElement,
@@ -2028,6 +2040,9 @@ export default {
                 canRedo: editor.can().redo(),
             });
             if (!shallowEqual(ui, this.editorUi)) this.editorUi = ui;
+            // Bloc embarqué sélectionné (variable selectedEmbed), lu par son module
+            const embeds = this.editorConfig.useEmbeds ? this.embedsModule : null;
+            this.setSelectedEmbed(embeds ? embeds.selectedEmbed(editor) : null);
         },
         handleOnUpdate() {
             if (this.isDestroying) return;
@@ -4038,6 +4053,10 @@ export default {
             margin-top: 0.75em;
         }
 
+        /* Bloc embarqué (useEmbeds) : le gabarit du projet garde ses styles.
+           Les règles du texte l'excluent (:not(.embed-node *)) ; ce qui
+           s'hérite (taille, interligne…) repart de la page, cf. EmbedNode */
+
         /* Placeholder (at the top) */
         & p.is-editor-empty:first-child::before {
             content: attr(data-placeholder);
@@ -4047,7 +4066,7 @@ export default {
             height: 0;
         }
 
-        h1 {
+        h1:not(.embed-node *) {
             font-size: var(--h1-fontSize);
             font-family: var(--h1-fontFamily);
             font-weight: var(--h1-fontWeight);
@@ -4058,7 +4077,7 @@ export default {
             margin-bottom: var(--h1-margin-bottom);
         }
 
-        h2 {
+        h2:not(.embed-node *) {
             font-size: var(--h2-fontSize);
             font-family: var(--h2-fontFamily);
             font-weight: var(--h2-fontWeight);
@@ -4069,7 +4088,7 @@ export default {
             margin-bottom: var(--h2-margin-bottom);
         }
 
-        h3 {
+        h3:not(.embed-node *) {
             font-size: var(--h3-fontSize);
             font-family: var(--h3-fontFamily);
             font-weight: var(--h3-fontWeight);
@@ -4080,7 +4099,7 @@ export default {
             margin-bottom: var(--h3-margin-bottom);
         }
 
-        h4 {
+        h4:not(.embed-node *) {
             font-size: var(--h4-fontSize);
             font-family: var(--h4-fontFamily);
             font-weight: var(--h4-fontWeight);
@@ -4091,7 +4110,7 @@ export default {
             margin-bottom: var(--h4-margin-bottom);
         }
 
-        h5 {
+        h5:not(.embed-node *) {
             font-size: var(--h5-fontSize);
             font-family: var(--h5-fontFamily);
             font-weight: var(--h5-fontWeight);
@@ -4102,7 +4121,7 @@ export default {
             margin-bottom: var(--h5-margin-bottom);
         }
 
-        h6 {
+        h6:not(.embed-node *) {
             font-size: var(--h6-fontSize);
             font-family: var(--h6-fontFamily);
             font-weight: var(--h6-fontWeight);
@@ -4113,7 +4132,7 @@ export default {
             margin-bottom: var(--h6-margin-bottom);
         }
 
-        p {
+        p:not(.embed-node *) {
             font-size: var(--p-fontSize);
             font-family: var(--p-fontFamily);
             font-weight: var(--p-fontWeight);
@@ -4124,7 +4143,7 @@ export default {
             margin-bottom: var(--p-margin-bottom);
         }
 
-        a {
+        a:not(.embed-node *) {
             display: initial;
             text-decoration: var(--a-underline);
             font-size: var(--a-fontSize);
@@ -4137,7 +4156,7 @@ export default {
             cursor: inherit;
         }
 
-        &.-link-open a {
+        &.-link-open a:not(.embed-node *) {
             cursor: pointer;
         }
 
@@ -4154,7 +4173,7 @@ export default {
             color: var(--mention-color);
         }
 
-        table {
+        table:not(.embed-node *) {
             border-collapse: collapse;
             margin: 0;
             overflow: hidden;
@@ -4247,7 +4266,7 @@ export default {
             cursor: col-resize;
         }
 
-        blockquote {
+        blockquote:not(.embed-node *) {
             color: var(--blockquote-color);
             border-left: 0.2rem solid var(--blockquote-border-color);
             margin: 1rem 0;
@@ -4256,7 +4275,7 @@ export default {
             margin-bottom: var(--blockquote-margin-bottom);
         }
 
-        pre {
+        pre:not(.embed-node *) {
             background: var(--code-bg-color);
             color: var(--code-color);
             font-family: 'JetBrainsMono', monospace;
@@ -4271,12 +4290,12 @@ export default {
             }
         }
 
-        img {
+        img:not(.embed-node *) {
             max-width: var(--img-max-width);
             max-height: var(--img-max-height);
         }
 
-        ul[data-type='taskList'] {
+        ul[data-type='taskList']:not(.embed-node *) {
             list-style: none;
             padding: 0;
 

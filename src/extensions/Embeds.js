@@ -30,7 +30,16 @@ import { Plugin, PluginKey, TextSelection } from '@tiptap/pm/state';
 import { VueNodeViewRenderer } from '@tiptap/vue-3';
 import EmbedNode from '../components/EmbedNode.vue';
 import { isRemoteChange } from '../utils/remoteMapping.js';
-import { EMBED, INLINE_EMBED, embedDataText, embedPosition, embedsWithoutId, findEmbeds } from '../utils/embeds.js';
+import {
+    EMBED,
+    INLINE_EMBED,
+    embedContext,
+    embedDataText,
+    embedPosition,
+    embedsWithoutId,
+    findEmbeds,
+    isEmbed,
+} from '../utils/embeds.js';
 
 export const embedIdsKey = new PluginKey('embedIds');
 
@@ -181,6 +190,19 @@ export function removeEmbed(editor, id) {
     if (!found) return false;
     editor.view.dispatch(editor.state.tr.delete(found.pos, found.pos + found.node.nodeSize));
     return true;
+}
+
+/**
+ * @name selectedEmbed
+ * @description Le bloc sélectionné dans le texte (un clic dessus le
+ * sélectionne) : `{ id, type, data, inline }`, null si la sélection n'est pas
+ * un bloc embarqué. Lu pour la variable selectedEmbed.
+ */
+export function selectedEmbed(editor) {
+    const node = editor?.state?.selection?.node;
+    if (!node || !isEmbed(node)) return null;
+    const { id, type, data, inline } = embedContext(node);
+    return { id, type, data, inline };
 }
 
 /** Les blocs du document, dans l'ordre : `[{ id, type, data, inline }]`. */

@@ -42,6 +42,8 @@ Before release, you can check build error by running `npm run build --name=my-el
 - Actions : `insertEmbed(type, data, inline)` rend l'id du bloc posé au curseur ; `updateEmbed(id, data, type)` remplace ses réglages ; `removeEmbed(id)` ; `getEmbeds()`.
 - Dans le contenu : `<div data-embed="type" data-embed-id="…" data-embed-data="{…}">` (bloc) ou la même chose sur un `<span>` (dans une phrase). Sans `useEmbeds`, l'éditeur ne garde pas ces balises.
 - Un bloc collé en double reçoit un nouvel id (modification locale seulement, éditeur modifiable).
+- Variable `selectedEmbed` (lecture seule) : le bloc sélectionné dans le texte, `{ id, type, data, inline }`, ou `null`. Pour montrer ses réglages à côté de l'éditeur et les enregistrer avec `updateEmbed`.
+- Les styles du texte (paragraphes, titres, liens, tableaux, citations…) ne s'appliquent pas dans un bloc : `:not(.embed-node *)` sur ces règles, et `.embed-node` repart des valeurs de la page pour ce qui s'hérite (taille, interligne, alignement). Une CSS d'éditeur posée par le projet doit faire de même.
 - Chargé à la demande : `extensions/Embeds.js` et son composant ne sont téléchargés que si `useEmbeds` est actif. Toute nouvelle fonctionnalité du composant suit cette règle (comme l'analyse SEO).
 - En collaboration, un serveur qui écrit le document doit connaître les nœuds `embed` et `inlineEmbed` (attributs `id`, `type`, `data` en texte JSON), sinon ils disparaissent du document partagé.
 

@@ -2111,6 +2111,12 @@
             "description": "Everyone who modified the document across versions: [{ user, name, inserted, deleted, versions, lastModifiedAt }]. Names resolved through versionDiffAuthors.",
             "type": "array",
             "readonly": true
+        },
+        {
+            "name": "selectedEmbed",
+            "description": "The embedded block selected in the text (a click on a block selects it): { id, type, data, inline }; null when the selection is not an embedded block or useEmbeds is false. Use it to show the settings of the selected block next to the editor and save them with updateEmbed.",
+            "type": "object",
+            "readonly": true
         }
     ],
     "specifications": [
@@ -2125,7 +2131,7 @@
         "Outline and SEO only read the content: they never write ids or attributes into the document.",
         "Inside a ww-form-container, set a unique fieldName so the submitted payload includes this field.",
         "useEmptyLayout replaces the plain placeholder with your own elements (emptyLayoutElement); bind other elements to the `isEmpty` variable rather than computing emptiness from `value`.",
-        "Embedded blocks (useEmbeds): the content stores each block as <div data-embed=\"type\" data-embed-id=\"…\" data-embed-data=\"{…}\"> (block) or the same on a <span> (inline); with useEmbeds false these tags are not kept by the editor. A collaboration server that writes the document must know the `embed` and `inlineEmbed` nodes (attributes id, type, data as JSON text). Element workflows inside the embed templates can read `embed.id` to call updateEmbed or removeEmbed.",
+        "Embedded blocks (useEmbeds): the content stores each block as <div data-embed=\"type\" data-embed-id=\"…\" data-embed-data=\"{…}\"> (block) or the same on a <span> (inline); with useEmbeds false these tags are not kept by the editor. A collaboration server that writes the document must know the `embed` and `inlineEmbed` nodes (attributes id, type, data as JSON text). Element workflows inside the embed templates can read `embed.id` to call updateEmbed or removeEmbed. The text styles (paragraphs, headings, links, tables…) never reach inside an embedded block: the templates keep their own typography.",
         "Drag and drop (enableDragDrop): to let a page element be dropped into the text, give it the attributes draggable = true and data-rich-drop = a JSON object such as {\"type\":\"chart\",\"data\":{\"key\":\"visibility.trend\"}}; no workflow is needed. Dropped between two blocks, it becomes an embedded block of that type and data (useEmbeds must be true), exactly like the insertEmbed action. Text and file drags keep ProseMirror's own drop line."
     ],
     "examples": [
