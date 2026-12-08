@@ -4053,6 +4053,19 @@ export default {
             margin-top: 0.75em;
         }
 
+        /* Bloc de texte sélectionné en entier (clic sur sa poignée) : un fond
+           léger, de la couleur de l'emplacement fantôme. Les blocs embarqués
+           et les images se montrent sélectionnés par leur gabarit (contexte
+           local selected), avec leur propre forme */
+        > .ProseMirror-selectednode:not(.embed-node):not(.image-node-wrapper):not(.tableWrapper) {
+            outline: none;
+            border-radius: var(--rich-block-selected-radius, 6px);
+            background-color: var(
+                --rich-block-selected-bg,
+                color-mix(in srgb, var(--rich-drop-ghost-color, var(--btn-focus-border, #1784de)) 10%, transparent)
+            );
+        }
+
         /* Bloc embarqué (useEmbeds) : le gabarit du projet garde ses styles.
            Les règles du texte l'excluent (:not(.embed-node *)) ; ce qui
            s'hérite (taille, interligne…) repart de la page, cf. EmbedNode */

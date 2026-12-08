@@ -50,13 +50,17 @@
 // (utils/blocks). Toutes les poignées sont sur une même colonne, juste avant
 // le début du texte, quelle que soit la façon dont le projet décale ses blocs
 // (marge ou padding) : celle d'un bloc de texte est centrée sur sa première
-// ligne, celle d'un bloc sans texte (image, tableau, bloc embarqué) en haut.
+// ligne, celle d'un bloc sans texte (image, tableau, bloc embarqué) en haut de
+// ce qu'il dessine (la carte d'un bloc embarqué, l'image), pas de sa boîte, que
+// le gabarit du projet peut décaler. Un clic sur la poignée, sans glisser,
+// sélectionne le bloc en entier.
 // Le repère de dépôt est une ligne, ou avec le glisser-déposer l'emplacement
 // fantôme, qui montre aussi où se pose un bloc glissé depuis la page
 // (événement richDrop de l'éditeur). Pas d'infobulle. Mesures de mise en
 // page seulement quand le bloc survolé change, au défilement, au
 // redimensionnement et quand le document change, jamais à chaque mouvement de
 // la souris.
+import { NodeSelection } from '@tiptap/pm/state';
 import { currentLang } from '../i18n/lang.js';
 import { applyBlockMove } from '../extensions/Sections.js';
 import { dropTargets, nearestTarget, sectionLevel, sectionStartingAt } from '../utils/sections.js';
@@ -67,6 +71,8 @@ const HANDLE_GAP = 6; // entre la poignée et le bloc
 const TABLE_HANDLE_GAP = 10; // laisse la place aux poignées des lignes du tableau
 const BLOCK_HANDLE_TOP = 4; // bloc sans ligne de texte (image, tableau…) : poignée en haut
 const TEXT_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6']); // où se lit le début du texte
+const DRAWN_TAGS = new Set(['IMG', 'SVG', 'CANVAS', 'VIDEO', 'IFRAME']); // éléments qui se dessinent d'eux-mêmes
+const VISIBLE_DEPTH = 8; // profondeur maximale de la recherche de ce que dessine un bloc
 const DRAG_THRESHOLD = 4; // px avant de considérer que l'on déplace (vs. simple clic)
 const HIDE_DELAY = 150; // laisse le temps d'atteindre la poignée depuis le bloc
 const LEAVE_DELAY = 60; // un glisser venu de la page passe d'élément en élément : pas de clignement
@@ -346,7 +352,7 @@ export default {
             const gap = this.blockKind === 'table' ? TABLE_HANDLE_GAP : HANDLE_GAP;
             const left = this.textLeft(element) - HANDLE_WIDTH - gap;
             if (this.blockAtom) {
-                this.handle = { top: rect.top + BLOCK_HANDLE_TOP, left };
+                this.handle = { top: this.drawnTop(element) + BLOCK_HANDLE_TOP, left };
                 return;
             }
             // Bloc de texte (titre, paragraphe, liste…) : poignée centrée sur sa première ligne
@@ -354,6 +360,21 @@ export default {
             const lineHeight = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2 || HANDLE_HEIGHT;
             const paddingTop = parseFloat(style.paddingTop) || 0;
             this.handle = { top: rect.top + paddingTop + (lineHeight - HANDLE_HEIGHT) / 2, left };
+        },
+        // Le haut de ce que dessine un bloc sans texte : en descendant par le premier
+        // enfant visible, le premier élément qui a une bordure, un fond ou une image
+        // (la carte d'un bloc embarqué, l'image), à défaut le haut du bloc
+        drawnTop(element) {
+            let node = element;
+            for (let depth = 0; node && depth < VISIBLE_DEPTH; depth++) {
+                const rect = node.getBoundingClientRect();
+                const style = getComputedStyle(node);
+                const bordered = parseFloat(style.borderTopWidth) > 0 && style.borderTopStyle !== 'none';
+                const filled = style.backgroundImage !== 'none' || !/^(transparent|rgba\(0, 0, 0, 0\))$/.test(style.backgroundColor);
+                if (rect.height && (bordered || filled || DRAWN_TAGS.has(node.tagName.toUpperCase()))) return rect.top;
+                node = Array.from(node.children).find(child => child.getBoundingClientRect().height > 0) || null;
+            }
+            return element.getBoundingClientRect().top;
         },
         // Le bord gauche du texte : celui du premier paragraphe ou titre de premier
         // niveau (marge et padding compris), la colonne commune à toutes les
@@ -459,7 +480,12 @@ export default {
         onDragEnd(event) {
             const drag = this.drag;
             this.stopDrag();
-            if (!drag?.active) return;
+            if (!drag) return;
+            // Un clic, sans glisser : le bloc est sélectionné en entier
+            if (!drag.active) {
+                this.selectBlock(drag.el);
+                return;
+            }
             // Le document a pu changer pendant le glisser (modification d'un
             // autre participant) : bloc et places relus avant de poser
             const measured = this.measureTargets(drag.el);
@@ -468,6 +494,14 @@ export default {
             if (target == null || !this.editor.isEditable) return;
             applyBlockMove(this.editor, measured.block, target);
             this.editor.view.focus();
+        },
+        // Sélectionne le bloc de premier niveau de cet élément (le titre pour une section)
+        selectBlock(element) {
+            const block = this.resolveBlock(element);
+            if (!block || !this.editor.isEditable) return;
+            const { state, view } = this.editor;
+            view.dispatch(state.tr.setSelection(NodeSelection.create(state.doc, block.from)));
+            view.focus();
         },
         cancelDrag() {
             this.stopDrag();
