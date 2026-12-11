@@ -390,6 +390,7 @@ import { LinkReveal } from './extensions/LinkReveal.js';
 import { LinkOpenCursor } from './extensions/LinkOpenCursor.js';
 import { frontmatterExtensions, readFrontmatter } from './extensions/Frontmatter.js';
 import { sectionExtensions } from './extensions/Sections.js';
+import { BlockIds } from './extensions/BlockIds.js';
 import { BlocBadges } from './extensions/BlocBadges.js';
 import { exportedContent } from './utils/sectionNotes.js';
 import { sanitizeLinkUrl, sanitizeImageSrc, safeOpenUrl, isDangerousUrl } from './utils/sanitizeUrl.js';
@@ -1597,6 +1598,10 @@ export default {
             return this.outlineEnabled && !!this.content.outlineIndicator;
         },
         // Réglette des modifications (comparaison de versions)
+        // Posé dans un ww-collab-wrapper qui porte des commentaires, sur le serveur du template
+        commentsEnabled() {
+            return this.shouldEnableCollaboration && this.isTemplate() && !!this.wrapperSession?.anchors?.register;
+        },
         showDiffRail() {
             return this.shouldEnableCollaboration && !!this.content.versionDiffRail;
         },
@@ -1678,6 +1683,7 @@ export default {
             const missing = [];
             if (this.editorConfig.useEmbeds && !this.embedsModule) missing.push(this.loadEmbeds());
             if (this.editorConfig.dragDrop && !this.dragDropModule) missing.push(this.loadDragDrop());
+            if (this.commentsEnabled && !this.commentsModule) missing.push(this.loadComments());
             if (missing.length) {
                 // Un seul rechargement, même si l'éditeur est redemandé entre-temps
                 if (this.modulesWaiting) return;
@@ -1689,6 +1695,8 @@ export default {
                 return;
             }
             this.loading = true;
+            this.commentsBinding?.destroy();
+            this.commentsBinding = null;
             if (this.richEditor) this.richEditor.destroy();
             this.editorUiState = null;
             // Un éditeur fraîchement chargé repart en édition normale
@@ -1842,6 +1850,12 @@ export default {
                 if (this.editorConfig.useEmbeds) extensions.push(...this.embedsModule.embedExtensions());
                 // Glisser-déposer : blocs glissés depuis la page (avant la ligne de dépôt de Tiptap)
                 if (this.editorConfig.dragDrop) extensions.push(this.dragDropModule.dragDropExtension());
+                // Serveur du template : un identifiant par bloc, que son schéma connaît aussi
+                // (les commentaires s'y rattachent)
+                if (this.shouldEnableCollaboration && this.isTemplate()) extensions.push(BlockIds);
+                // Commentaires du wrapper : passages surlignés, ⌘⌥M sur une sélection
+                if (this.commentsEnabled && this.commentsModule)
+                    extensions.push(this.commentsModule.commentExtension({ session: this.wrapperSession }));
 
                 // Ajouter mention si activé
                 const mentionsEnabled = !!this.editorConfig.mention.enabled;
@@ -1987,6 +2001,12 @@ export default {
                         },
                     },
                 });
+                // L'éditeur dit au wrapper ce qu'il a sous la souris et où sont ses blocs
+                if (this.commentsEnabled && this.commentsModule)
+                    this.commentsBinding = this.commentsModule.bindCommentAnchors({
+                        editor: this.richEditor,
+                        session: this.wrapperSession,
+                    });
             } catch (error) {
                 console.error('[Editor] Error creating editor:', error);
                 // Créer un éditeur basique en fallback
@@ -3244,6 +3264,28 @@ export default {
             }
             return this.dragDropLoading;
         },
+        // ===== Commentaires du wrapper de collaboration =====
+        // Charge le module à la demande, une seule fois. Rend null si le
+        // chargement échoue : le prochain appel réessaie
+        loadComments() {
+            if (!this.commentsLoading) {
+                this.commentsLoading = import('./extensions/Comments.js')
+                    .then(module => {
+                        this.commentsModule = module;
+                        return module;
+                    })
+                    .catch(error => {
+                        console.error('[Editor] Comments could not be loaded:', error);
+                        this.commentsLoading = null;
+                        return null;
+                    });
+            }
+            return this.commentsLoading;
+        },
+        // Action : commente le passage sélectionné (le wrapper ouvre le fil à poser)
+        commentSelection() {
+            return this.commentsBinding ? this.commentsBinding.commentSelection() : false;
+        },
         // Le module, ou null (avec un avertissement) quand useEmbeds est éteint
         activeEmbeds() {
             if (this.editorConfig.useEmbeds && this.embedsModule && this.richEditor) return this.embedsModule;
@@ -3710,6 +3752,11 @@ export default {
         this.embedsLoading = null;
         // Chargement du module du glisser-déposer (loadDragDrop)
         this.dragDropLoading = null;
+        // Module des commentaires du wrapper (extensions/Comments), chargé par loadComments,
+        // et l'inscription de l'éditeur auprès du wrapper
+        this.commentsModule = null;
+        this.commentsLoading = null;
+        this.commentsBinding = null;
         // L'éditeur attend un module chargé à la demande (loadEditor)
         this.modulesWaiting = false;
     },
@@ -3769,12 +3816,21 @@ export default {
         this.destroyCollaboration();
 
         // Nettoyer l'éditeur
+        this.commentsBinding?.destroy();
+        this.commentsBinding = null;
         if (this.richEditor) this.richEditor.destroy();
     },
 };
 </script>
 
 <style lang="scss">
+/* Passage commenté (extensions/Comments) : à la couleur de surbrillance du wrapper de collaboration */
+.ww-rich-comment-passage {
+    background: color-mix(in srgb, var(--collab-highlight-color, #0090ff) 14%, transparent);
+    border-bottom: 2px solid color-mix(in srgb, var(--collab-highlight-color, #0090ff) 60%, transparent);
+    cursor: pointer;
+}
+
 .ww-rich-text {
     --menu-color: unset;
     /* Teintes de Brispr, dérivées de --brispr-color (paramètre agentColor,

@@ -1104,6 +1104,8 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
         shouldEnableCollaboration,
         isTemplate,
         versionsChangedCount,
+        // La session du ww-collab-wrapper où l'éditeur est posé (commentaires), null hors d'un wrapper
+        wrapperSession,
 
         // Méthodes
         initializeCollaboration,
