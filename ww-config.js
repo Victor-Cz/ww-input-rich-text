@@ -717,6 +717,18 @@ export default {
             label: { en: 'Collab: Hide version preview', fr: 'Collab: Quitter l’aperçu de version' },
             action: 'hideVersionPreview',
         },
+        // Commentaires du wrapper de collaboration (posé dans un ww-collab-wrapper)
+        {
+            label: { en: 'Collab: Comment selection', fr: 'Collab : Commenter la sélection' },
+            action: 'commentSelection',
+            returnType: 'Boolean',
+            /* wwEditor:start */
+            propertyHelp: {
+                tooltip:
+                    "Ouvre un commentaire à poser sur le passage sélectionné (même chose que ⌘⌥M) : le wrapper de collaboration dans lequel l'éditeur est posé l'affiche, le passage est surligné et le commentaire le suit quand son bloc est déplacé. Rend false sans sélection, hors d'un wrapper, ou si l'utilisateur ne peut pas commenter.",
+            },
+            /* wwEditor:end */
+        },
         // Blocs embarqués (useEmbeds)
         {
             label: 'Insert Embed',
