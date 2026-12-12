@@ -3829,6 +3829,13 @@ export default {
     background: color-mix(in srgb, var(--collab-highlight-color, #0090ff) 14%, transparent);
     border-bottom: 2px solid color-mix(in srgb, var(--collab-highlight-color, #0090ff) 60%, transparent);
     cursor: pointer;
+    transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+/* Le passage du fil mis en avant (repère survolé, fil ouvert, passage en train d'être commenté) */
+.ww-rich-comment-passage.-focus {
+    background: color-mix(in srgb, var(--collab-highlight-color, #0090ff) 30%, transparent);
+    border-bottom-color: var(--collab-highlight-color, #0090ff);
 }
 
 .ww-rich-text {

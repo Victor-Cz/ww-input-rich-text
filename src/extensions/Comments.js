@@ -17,6 +17,9 @@
  *   parmi les mêmes passages du bloc. Il est surligné dans le texte, son
  *   repère au bout. Réécrit, le passage ne se retrouve plus : le commentaire
  *   se replie sur son bloc.
+ * Le passage du fil mis en avant par le wrapper (`comments.focus` : repère
+ * survolé, fil ouvert, ou passage en train d'être commenté) est surligné plus
+ * fort (`-focus`).
  * Un clic sur un passage surligné ouvre son fil.
  *
  * @module extensions/Comments
@@ -124,20 +127,31 @@ export function selectionAnchor(state) {
 // SURLIGNAGE DES PASSAGES
 // =============================================================================
 
-/** Les passages commentés surlignés, d'après les fils ouverts `{ id, anchor }`. */
-function passageDecorations(doc, threads) {
+/** La plage d'un passage cité, null pour une autre ancre ou un passage réécrit. */
+const passageRange = (doc, anchor) =>
+    anchor?.kind === 'text' ? quoteRange(doc, blockById(doc, anchor.block), anchor.quote, anchor.occurrence) : null;
+
+/**
+ * Les passages commentés surlignés, d'après les fils ouverts `{ id, anchor }`,
+ * et plus fort celui du fil mis en avant (`focus` : `{ id, anchor }`, id null
+ * pour un passage en train d'être commenté, qui n'est pas encore un fil).
+ */
+export function passageDecorations(doc, threads, focus) {
     const decorations = [];
     for (const thread of threads) {
-        const anchor = thread.anchor;
-        if (anchor?.kind !== 'text') continue;
-        const range = quoteRange(doc, blockById(doc, anchor.block), anchor.quote, anchor.occurrence);
+        const range = passageRange(doc, thread.anchor);
         if (!range) continue;
+        const focused = !!focus?.id && focus.id === thread.id;
         decorations.push(
             Decoration.inline(range.from, range.to, {
-                class: 'ww-rich-comment-passage',
+                class: focused ? 'ww-rich-comment-passage -focus' : 'ww-rich-comment-passage',
                 'data-comment-thread': thread.id,
             })
         );
+    }
+    if (focus && !focus.id) {
+        const range = passageRange(doc, focus.anchor);
+        if (range) decorations.push(Decoration.inline(range.from, range.to, { class: 'ww-rich-comment-passage -focus' }));
     }
     return DecorationSet.create(doc, decorations);
 }
@@ -165,14 +179,17 @@ export function commentExtension({ session }) {
                 new Plugin({
                     key: commentsKey,
                     state: {
-                        init: () => ({ threads: [], decorations: DecorationSet.empty }),
+                        init: () => ({ threads: [], focus: null, decorations: DecorationSet.empty }),
                         apply(tr, value, _old, state) {
-                            const threads = tr.getMeta(commentsKey)?.threads ?? value.threads;
-                            if (threads === value.threads && !tr.docChanged) return value;
+                            const meta = tr.getMeta(commentsKey);
+                            const threads = meta?.threads ?? value.threads;
+                            const focus = meta && 'focus' in meta ? meta.focus : value.focus;
+                            if (threads === value.threads && focus === value.focus && !tr.docChanged) return value;
                             return {
                                 threads,
+                                focus,
                                 // Les passages se recherchent dans le texte tel qu'il est
-                                decorations: passageDecorations(state.doc, threads),
+                                decorations: passageDecorations(state.doc, threads, focus),
                             };
                         },
                     },
@@ -275,6 +292,20 @@ export function bindCommentAnchors({ editor, session }) {
         { immediate: true }
     );
 
+    // Le fil mis en avant par le wrapper (repère survolé, fil ouvert, brouillon) : son passage plus fort
+    const stopFocus = session.comments.focus
+        ? watch(
+              session.comments.focus,
+              focus => {
+                  const current = view();
+                  if (!current) return;
+                  const value = focus ? { id: focus.id ?? null, anchor: focus.anchor } : null;
+                  current.dispatch(current.state.tr.setMeta(commentsKey, { focus: value }).setMeta('addToHistory', false));
+              },
+              { immediate: true }
+          )
+        : () => {};
+
     return {
         /** Commente le passage sélectionné ; rend false sans sélection, ou si l'on ne peut pas commenter. */
         commentSelection: () => {
@@ -284,6 +315,7 @@ export function bindCommentAnchors({ editor, session }) {
         },
         destroy: () => {
             stop();
+            stopFocus();
             unregister();
             editor.off('update', changed);
         },
