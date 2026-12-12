@@ -400,6 +400,7 @@ import { mentionIds } from './utils/mentions.js';
 import { isDocEmpty } from './utils/emptyDoc.js';
 import { sameValue, shallowEqual } from './utils/sameValue.js';
 import { whenIdle } from './utils/idle.js';
+import { bindWrapperHistory } from './utils/wrapperHistory.js';
 import {
     bandScrollDelta,
     easeOutCubic,
@@ -1697,6 +1698,8 @@ export default {
             this.loading = true;
             this.commentsBinding?.destroy();
             this.commentsBinding = null;
+            this.historyBinding?.destroy();
+            this.historyBinding = null;
             if (this.richEditor) this.richEditor.destroy();
             this.editorUiState = null;
             // Un éditeur fraîchement chargé repart en édition normale
@@ -2004,6 +2007,12 @@ export default {
                 // L'éditeur dit au wrapper ce qu'il a sous la souris et où sont ses blocs
                 if (this.commentsEnabled && this.commentsModule)
                     this.commentsBinding = this.commentsModule.bindCommentAnchors({
+                        editor: this.richEditor,
+                        session: this.wrapperSession,
+                    });
+                // Sa pile d'annulation rejoint l'historique du document du wrapper
+                if (this.shouldEnableCollaboration && this.wrapperSession?.history?.register)
+                    this.historyBinding = bindWrapperHistory({
                         editor: this.richEditor,
                         session: this.wrapperSession,
                     });
@@ -3757,6 +3766,8 @@ export default {
         this.commentsModule = null;
         this.commentsLoading = null;
         this.commentsBinding = null;
+        // L'inscription de sa pile d'annulation à l'historique du wrapper
+        this.historyBinding = null;
         // L'éditeur attend un module chargé à la demande (loadEditor)
         this.modulesWaiting = false;
     },
@@ -3818,6 +3829,8 @@ export default {
         // Nettoyer l'éditeur
         this.commentsBinding?.destroy();
         this.commentsBinding = null;
+        this.historyBinding?.destroy();
+        this.historyBinding = null;
         if (this.richEditor) this.richEditor.destroy();
     },
 };
