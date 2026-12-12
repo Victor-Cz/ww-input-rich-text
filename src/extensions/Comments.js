@@ -53,21 +53,28 @@ export function blockById(doc, id) {
     return found;
 }
 
-/** Ce qu'est un bloc sans texte, pour le nommer sur un commentaire. */
-const BLOCK_NAMES = {
+/** Le type d'un bloc, pour nommer la cible d'un commentaire (comme le canevas donne celui d'un node). */
+const BLOCK_TYPES = {
+    paragraph: { fr: 'Paragraphe', en: 'Paragraph' },
+    bulletList: { fr: 'Liste à puces', en: 'Bulleted list' },
+    orderedList: { fr: 'Liste numérotée', en: 'Numbered list' },
+    taskList: { fr: 'Liste de tâches', en: 'Task list' },
+    blockquote: { fr: 'Citation', en: 'Quote' },
+    codeBlock: { fr: 'Code', en: 'Code' },
     customImage: { fr: 'Image', en: 'Image' },
     image: { fr: 'Image', en: 'Image' },
     table: { fr: 'Tableau', en: 'Table' },
     embed: { fr: 'Bloc intégré', en: 'Embedded block' },
     horizontalRule: { fr: 'Séparateur', en: 'Divider' },
+    sectionNote: { fr: 'Note de section', en: 'Section note' },
 };
 
 /**
  * @name commentLabel
  * @description Le nom de la cible d'un commentaire dans ce document : le
- * passage cité, les premiers mots d'un bloc, ou ce qu'est un bloc sans texte
- * (image, tableau…). null si l'ancre n'est pas d'ici ou que son bloc n'y est
- * plus. `lang` : fr ou en.
+ * passage cité pour un passage, sinon le type du bloc (Paragraphe, Titre 2,
+ * Liste à puces, Image…). null si l'ancre n'est pas d'ici ou que son bloc n'y
+ * est plus. `lang` : fr ou en.
  */
 export function commentLabel(doc, anchor, lang = 'fr') {
     const id = anchor?.kind === 'block' ? anchor.id : anchor?.kind === 'text' ? anchor.block : null;
@@ -77,10 +84,11 @@ export function commentLabel(doc, anchor, lang = 'fr') {
         const quote = String(anchor.quote || '').replace(/\s+/g, ' ').trim();
         if (quote) return quote;
     }
-    const text = blockText(doc, block.pos, block.node).replace(/\s+/g, ' ').trim();
-    if (text) return text.length > 60 ? text.slice(0, 59).trimEnd() + '…' : text;
-    const name = BLOCK_NAMES[block.node.type.name];
-    return name ? name[lang === 'en' ? 'en' : 'fr'] : null;
+    const en = lang === 'en';
+    const node = block.node;
+    if (node.type.name === 'heading') return (en ? 'Heading ' : 'Titre ') + (node.attrs?.level ?? 1);
+    const type = BLOCK_TYPES[node.type.name];
+    return type ? type[en ? 'en' : 'fr'] : null;
 }
 
 /** Le texte d'un bloc, ses morceaux mis bout à bout (comme un passage cité). */
