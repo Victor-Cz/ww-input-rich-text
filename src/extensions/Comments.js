@@ -53,6 +53,36 @@ export function blockById(doc, id) {
     return found;
 }
 
+/** Ce qu'est un bloc sans texte, pour le nommer sur un commentaire. */
+const BLOCK_NAMES = {
+    customImage: { fr: 'Image', en: 'Image' },
+    image: { fr: 'Image', en: 'Image' },
+    table: { fr: 'Tableau', en: 'Table' },
+    embed: { fr: 'Bloc intégré', en: 'Embedded block' },
+    horizontalRule: { fr: 'Séparateur', en: 'Divider' },
+};
+
+/**
+ * @name commentLabel
+ * @description Le nom de la cible d'un commentaire dans ce document : le
+ * passage cité, les premiers mots d'un bloc, ou ce qu'est un bloc sans texte
+ * (image, tableau…). null si l'ancre n'est pas d'ici ou que son bloc n'y est
+ * plus. `lang` : fr ou en.
+ */
+export function commentLabel(doc, anchor, lang = 'fr') {
+    const id = anchor?.kind === 'block' ? anchor.id : anchor?.kind === 'text' ? anchor.block : null;
+    const block = blockById(doc, id);
+    if (!block) return null;
+    if (anchor.kind === 'text') {
+        const quote = String(anchor.quote || '').replace(/\s+/g, ' ').trim();
+        if (quote) return quote;
+    }
+    const text = blockText(doc, block.pos, block.node).replace(/\s+/g, ' ').trim();
+    if (text) return text.length > 60 ? text.slice(0, 59).trimEnd() + '…' : text;
+    const name = BLOCK_NAMES[block.node.type.name];
+    return name ? name[lang === 'en' ? 'en' : 'fr'] : null;
+}
+
 /** Le texte d'un bloc, ses morceaux mis bout à bout (comme un passage cité). */
 const blockText = (doc, pos, node) => doc.textBetween(pos + 1, pos + node.nodeSize - 1, '', '');
 
@@ -273,6 +303,12 @@ export function bindCommentAnchors({ editor, session }) {
                 return rect ? { left: rect.right, top: rect.top, width: 0, height: rect.height } : null;
             }
             return blockRect(block.pos);
+        },
+        label: anchor => {
+            const current = view();
+            if (!current) return null;
+            const lang = globalThis.wwLib?.wwLang?.lang === 'en' ? 'en' : 'fr';
+            return commentLabel(current.state.doc, anchor, lang);
         },
     };
 
