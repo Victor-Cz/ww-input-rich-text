@@ -43,26 +43,31 @@ test('un passage en train d’être commenté (brouillon, sans fil) est surlign�
     assert.deepEqual(classes(passageDecorations(doc, [], { id: null, anchor: { kind: 'block', id: 'b-2' } })), []);
 });
 
-test('le nom de la cible : la citation, les premiers mots du bloc, ou ce qu’est un bloc sans texte', async () => {
+test('le nom de la cible : la citation pour un passage, sinon le type du bloc', async () => {
     const { commentLabel } = await import('../src/extensions/Comments.js');
-    const long = 'Un très long paragraphe qui dépasse largement soixante caractères pour être coupé.';
-    const withImage = new Schema({
+    const typed = new Schema({
         nodes: {
             doc: { content: 'block+' },
             paragraph: { group: 'block', content: 'inline*', attrs: { blockId: { default: null } } },
+            heading: { group: 'block', content: 'inline*', attrs: { blockId: { default: null }, level: { default: 2 } } },
             customImage: { group: 'block', atom: true, attrs: { blockId: { default: null } } },
+            mystery: { group: 'block', atom: true, attrs: { blockId: { default: null } } },
             text: { group: 'inline' },
         },
     });
-    const other = withImage.node('doc', null, [
-        withImage.node('paragraph', { blockId: 'p' }, [withImage.text(long)]),
-        withImage.node('customImage', { blockId: 'img' }),
+    const other = typed.node('doc', null, [
+        typed.node('heading', { blockId: 'h', level: 2 }, [typed.text('Pourquoi')]),
+        typed.node('paragraph', { blockId: 'p' }, [typed.text('Un paragraphe.')]),
+        typed.node('customImage', { blockId: 'img' }),
+        typed.node('mystery', { blockId: 'm' }),
     ]);
     assert.equal(commentLabel(doc, text('b-1', 'le chat')), 'le chat');
-    assert.equal(commentLabel(doc, { kind: 'block', id: 'b-2' }), 'Un autre bloc.');
-    assert.equal(commentLabel(other, { kind: 'block', id: 'p' }), long.slice(0, 59).trimEnd() + '…');
+    assert.equal(commentLabel(doc, { kind: 'block', id: 'b-2' }), 'Paragraphe');
+    assert.equal(commentLabel(other, { kind: 'block', id: 'h' }), 'Titre 2');
+    assert.equal(commentLabel(other, { kind: 'block', id: 'h' }, 'en'), 'Heading 2');
+    assert.equal(commentLabel(other, { kind: 'block', id: 'p' }, 'en'), 'Paragraph');
     assert.equal(commentLabel(other, { kind: 'block', id: 'img' }), 'Image');
-    assert.equal(commentLabel(other, { kind: 'block', id: 'img' }, 'en'), 'Image');
+    assert.equal(commentLabel(other, { kind: 'block', id: 'm' }), null);
     assert.equal(commentLabel(doc, { kind: 'block', id: 'absent' }), null);
     assert.equal(commentLabel(doc, { kind: 'node', id: 'b-1' }), null);
 });
