@@ -306,13 +306,17 @@
 
                 <!-- Poignée des blocs au survol : un titre H2 / H3 déplace sa
                      section ; avec le glisser-déposer, images, tableaux et blocs
-                     embarqués aussi, et les blocs glissés depuis la page -->
-                <block-controls
-                    v-if="richEditor && sectionToolsEnabled"
-                    :editor="richEditor"
-                    :drag-drop="dragDropActive ? dragDropModule : null"
-                    :ghost="dropGhostOptions"
-                />
+                     embarqués aussi, et les blocs glissés depuis la page.
+                     Téléportée dans le body : ses éléments sont en `fixed`
+                     (coordonnées viewport), qu'un ancêtre transformé (canvas
+                     zoomé, carte animée) prendrait sinon pour repère -->
+                <teleport v-if="richEditor && sectionToolsEnabled" to="body">
+                    <block-controls
+                        :editor="richEditor"
+                        :drag-drop="dragDropActive ? dragDropModule : null"
+                        :ghost="dropGhostOptions"
+                    />
+                </teleport>
 
                 <!-- Utilisation du composant AiMenu personnalisé -->
                 <ai-menu ref="aiMenu" :rich-editor="richEditor" :is-read-only="content.parameterAiMenuReadOnly ?? true"
