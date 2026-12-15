@@ -3984,6 +3984,19 @@ export default {
         }
     }
 
+    /* Colonne de texte : marges de l'éditeur et largeur max centrée (le
+       surplus va dans le padding, la barre de défilement reste au bord).
+       Sélecteur plus précis que `.ww-rich-text .ProseMirror` : une autre
+       feuille qui redéfinit le padding de `.ProseMirror` sous la même classe
+       racine (ex. l'élément rich text natif de WeWeb, chargé dans l'éditeur)
+       ne l'écrase plus, et le texte suit la même colonne que l'en-tête. */
+    .ww-rich-text__input > .ProseMirror {
+        padding-top: var(--editor-padding-top, 12px);
+        padding-right: max(var(--editor-padding-right, 12px), calc((100% - var(--editor-max-width, 100%)) / 2));
+        padding-bottom: var(--editor-padding-bottom, 12px);
+        padding-left: max(var(--editor-padding-left, 12px), calc((100% - var(--editor-max-width, 100%)) / 2));
+    }
+
     .ProseMirror {
         /* Frontmatter : meta title / description en tête du document */
         /* Tableau clé / valeur, à la façon des propriétés d'Obsidian */
@@ -4109,12 +4122,6 @@ export default {
         height: 100%;
         min-height: 100px;
         width: 100%;
-        padding-top: var(--editor-padding-top, 12px);
-        /* Center the text column when --editor-max-width is set: the extra space
-           goes into the padding, so the scrollbar stays on the editor edge */
-        padding-right: max(var(--editor-padding-right, 12px), calc((100% - var(--editor-max-width, 100%)) / 2));
-        padding-bottom: var(--editor-padding-bottom, 12px);
-        padding-left: max(var(--editor-padding-left, 12px), calc((100% - var(--editor-max-width, 100%)) / 2));
         overflow: auto;
         box-sizing: border-box;
         font-size: var(--p-fontSize);
