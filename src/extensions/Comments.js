@@ -15,8 +15,11 @@
  * - un passage sélectionné (⌘⌥M, ou l'action « Commenter la sélection ») :
  *   `{ kind: 'text', block, quote, occurrence }`, le texte cité et son rang
  *   parmi les mêmes passages du bloc. Il est surligné dans le texte, son
- *   repère au bout. Réécrit, le passage ne se retrouve plus : le commentaire
- *   se replie sur son bloc.
+ *   repère au bout. Le passage suit le texte : sa position avance avec chaque
+ *   frappe (les siennes et celles des autres), et quand on le retouche ici,
+ *   son nouveau texte devient l'ancre du fil (`move` du wrapper, une seconde
+ *   après la dernière frappe), pour les autres et au rechargement. Effacé
+ *   entièrement, il se replie sur son bloc.
  * Le passage du fil mis en avant par le wrapper (`comments.focus` : repère
  * survolé, fil ouvert, ou passage en train d'être commenté) est surligné plus
  * fort (`-focus`).
@@ -29,6 +32,7 @@ import { Extension } from '@tiptap/core';
 import { Plugin, PluginKey } from '@tiptap/pm/state';
 import { Decoration, DecorationSet } from '@tiptap/pm/view';
 import { watch } from 'vue';
+import { isRemoteChange, remoteAwareMapping } from '../utils/remoteMapping.js';
 
 /** Longueur maximale d'un passage cité (celle du serveur). */
 export const QUOTE_MAX_LENGTH = 500;
@@ -131,16 +135,14 @@ export function quoteRange(doc, block, quote, occurrence = 0) {
 }
 
 /**
- * @name selectionAnchor
- * @description L'ancre du passage sélectionné : dans le bloc de premier niveau
- * où commence la sélection (coupée à sa fin), le texte cité et son rang parmi
- * les mêmes passages du bloc. Un passage trop long, ou un bloc entier
- * (image…), donne l'ancre du bloc. Null sans sélection ou sans identifiant.
+ * @name passageAnchor
+ * @description L'ancre du passage entre `from` et `to` : dans le bloc de
+ * premier niveau où il commence (coupé à sa fin), le texte cité (sans espaces
+ * autour) et son rang parmi les mêmes passages du bloc. Un passage trop long,
+ * ou sans texte (image…), donne l'ancre du bloc. Null sans identifiant.
  */
-export function selectionAnchor(state) {
-    const { from, to, empty, $from } = state.selection;
-    if (empty) return null;
-    const doc = state.doc;
+export function passageAnchor(doc, from, to) {
+    const $from = doc.resolve(from);
     const top = $from.depth >= 1 ? $from.before(1) : from;
     const node = doc.nodeAt(top);
     const id = node?.attrs?.blockId;
@@ -149,7 +151,7 @@ export function selectionAnchor(state) {
     const quote = doc.textBetween(from, end, '', '');
     const trimmed = quote.trim();
     if (!trimmed || trimmed.length > QUOTE_MAX_LENGTH) return { kind: 'block', id, x: 1, y: 0 };
-    // Le rang du passage : combien de fois il apparaît dans le bloc avant la sélection
+    // Le rang du passage : combien de fois il apparaît dans le bloc avant lui
     const before = doc.textBetween(top + 1, from, '', '') + quote.slice(0, quote.indexOf(trimmed));
     const text = blockText(doc, top, node);
     let occurrence = 0;
@@ -161,6 +163,60 @@ export function selectionAnchor(state) {
     return { kind: 'text', block: id, quote: trimmed, occurrence };
 }
 
+/**
+ * @name selectionAnchor
+ * @description L'ancre du passage sélectionné (cf. passageAnchor). Null sans
+ * sélection ou sans identifiant.
+ */
+export function selectionAnchor(state) {
+    const { from, to, empty } = state.selection;
+    return empty ? null : passageAnchor(state.doc, from, to);
+}
+
+/** Deux ancres de passage identiques (même bloc, même texte, même rang). */
+export const sameAnchor = (a, b) =>
+    a?.kind === 'text' &&
+    b?.kind === 'text' &&
+    a.block === b.block &&
+    a.quote === b.quote &&
+    (a.occurrence ?? 0) === (b.occurrence ?? 0);
+
+/** La clé d'une ancre de passage, null pour une autre ancre. */
+export const anchorKey = anchor =>
+    anchor?.kind === 'text' ? `${anchor.block}\u0000${anchor.occurrence ?? 0}\u0000${anchor.quote}` : null;
+
+/**
+ * @name trackPassages
+ * @description Où est le passage de chaque fil, de transaction en
+ * transaction : `Map(id → { from, to, key })` (key : la clé de l'ancre du fil
+ * quand la plage a été posée). La plage suivie avance avec le texte
+ * (`mapping` : celui de la transaction, null sans changement du texte) ; elle
+ * cède la place au passage cité quand l'ancre du fil change (reçue du serveur)
+ * et qu'il se retrouve. Une plage vide (passage effacé) n'est plus suivie :
+ * le passage cité reprend, sinon le fil se replie sur son bloc.
+ */
+export function trackPassages(doc, threads, previous, mapping) {
+    const next = new Map();
+    for (const thread of threads ?? []) {
+        const anchor = thread?.anchor;
+        if (anchor?.kind !== 'text') continue;
+        const key = anchorKey(anchor);
+        const old = previous?.get(thread.id) ?? null;
+        let range = old ? { from: old.from, to: old.to } : null;
+        if (range && mapping) {
+            const from = mapping.map(range.from, 1);
+            const to = mapping.map(range.to, -1);
+            range = to > from ? { from, to } : null;
+        }
+        if (!range || old.key !== key) {
+            const found = quoteRange(doc, blockById(doc, anchor.block), anchor.quote, anchor.occurrence);
+            if (found || !range) range = found;
+        }
+        if (range && range.to <= doc.content.size) next.set(thread.id, { ...range, key });
+    }
+    return next;
+}
+
 // =============================================================================
 // SURLIGNAGE DES PASSAGES
 // =============================================================================
@@ -170,14 +226,16 @@ const passageRange = (doc, anchor) =>
     anchor?.kind === 'text' ? quoteRange(doc, blockById(doc, anchor.block), anchor.quote, anchor.occurrence) : null;
 
 /**
- * Les passages commentés surlignés, d'après les fils ouverts `{ id, anchor }`,
+ * Les passages commentés surlignés, d'après les fils ouverts `{ id, anchor }`
+ * (à la plage suivie, `ranges` cf. trackPassages, sinon au passage cité),
  * et plus fort celui du fil mis en avant (`focus` : `{ id, anchor }`, id null
  * pour un passage en train d'être commenté, qui n'est pas encore un fil).
  */
-export function passageDecorations(doc, threads, focus) {
+export function passageDecorations(doc, threads, focus, ranges = null) {
     const decorations = [];
     for (const thread of threads) {
-        const range = passageRange(doc, thread.anchor);
+        const tracked = ranges?.get(thread.id);
+        const range = tracked ? { from: tracked.from, to: tracked.to } : passageRange(doc, thread.anchor);
         if (!range) continue;
         const focused = !!focus?.id && focus.id === thread.id;
         decorations.push(
@@ -217,17 +275,20 @@ export function commentExtension({ session }) {
                 new Plugin({
                     key: commentsKey,
                     state: {
-                        init: () => ({ threads: [], focus: null, decorations: DecorationSet.empty }),
-                        apply(tr, value, _old, state) {
+                        init: () => ({ threads: [], focus: null, ranges: new Map(), decorations: DecorationSet.empty }),
+                        apply(tr, value, oldState, state) {
                             const meta = tr.getMeta(commentsKey);
                             const threads = meta?.threads ?? value.threads;
                             const focus = meta && 'focus' in meta ? meta.focus : value.focus;
                             if (threads === value.threads && focus === value.focus && !tr.docChanged) return value;
+                            // Les passages suivent le texte (modifications distantes comprises)
+                            const mapping = tr.docChanged ? remoteAwareMapping(tr, oldState.doc) : null;
+                            const ranges = trackPassages(state.doc, threads, value.ranges, mapping);
                             return {
                                 threads,
                                 focus,
-                                // Les passages se recherchent dans le texte tel qu'il est
-                                decorations: passageDecorations(state.doc, threads, focus),
+                                ranges,
+                                decorations: passageDecorations(state.doc, threads, focus, ranges),
                             };
                         },
                     },
@@ -250,6 +311,16 @@ export function commentExtension({ session }) {
 // =============================================================================
 // ANCRES
 // =============================================================================
+
+/** La plage suivie du passage d'une ancre (cf. trackPassages), null sinon. */
+function trackedRange(state, anchor) {
+    const key = anchorKey(anchor);
+    if (!key) return null;
+    for (const range of commentsKey.getState(state)?.ranges?.values() ?? []) {
+        if (range.key === key) return { from: range.from, to: range.to };
+    }
+    return null;
+}
 
 /**
  * @name bindCommentAnchors
@@ -301,8 +372,9 @@ export function bindCommentAnchors({ editor, session }) {
             const block = blockById(doc, id);
             if (!block) return null;
             if (anchor.kind === 'text') {
-                // Au bout du passage ; introuvable, le commentaire se replie sur son bloc
-                const range = quoteRange(doc, block, anchor.quote, anchor.occurrence);
+                // Au bout du passage (la plage suivie, sinon le passage cité) ;
+                // introuvable, le commentaire se replie sur son bloc
+                const range = trackedRange(current.state, anchor) ?? quoteRange(doc, block, anchor.quote, anchor.occurrence);
                 if (range) {
                     const end = current.coordsAtPos(range.to, -1);
                     return { left: end.right, top: end.top, width: 0, height: Math.max(1, end.bottom - end.top) };
@@ -323,6 +395,45 @@ export function bindCommentAnchors({ editor, session }) {
     const unregister = session.anchors.register(provider);
     const changed = () => session.anchors.changed?.();
     editor.on('update', changed);
+
+    // Un passage commenté retouché ici : son nouveau texte devient l'ancre du
+    // fil (déplacement du wrapper, mêmes droits que pour le serveur), une
+    // seconde après la dernière frappe. Les modifications des autres ne
+    // déplacent rien : chacun enregistre les siennes.
+    const pending = new Set();
+    let flushTimer = null;
+    const flush = () => {
+        flushTimer = null;
+        const current = view();
+        const move = session.comments.move;
+        if (!current || typeof move !== 'function') return pending.clear();
+        const plugin = commentsKey.getState(current.state);
+        for (const id of pending) {
+            const thread = plugin?.threads.find(item => item.id === id);
+            const range = plugin?.ranges.get(id);
+            if (!thread || !range) continue;
+            const anchor = passageAnchor(current.state.doc, range.from, range.to);
+            if (anchor?.kind !== 'text' || sameAnchor(anchor, thread.anchor)) continue;
+            Promise.resolve(move(id, anchor)).catch(() => {});
+        }
+        pending.clear();
+    };
+    const onTransaction = ({ transaction }) => {
+        if (!transaction.docChanged || isRemoteChange(transaction)) return;
+        const current = view();
+        const plugin = current ? commentsKey.getState(current.state) : null;
+        if (!plugin) return;
+        for (const thread of plugin.threads) {
+            const range = plugin.ranges.get(thread.id);
+            if (!range) continue;
+            const anchor = passageAnchor(current.state.doc, range.from, range.to);
+            if (anchor?.kind === 'text' && !sameAnchor(anchor, thread.anchor)) pending.add(thread.id);
+        }
+        if (!pending.size) return;
+        clearTimeout(flushTimer);
+        flushTimer = setTimeout(flush, 1000);
+    };
+    editor.on('transaction', onTransaction);
 
     // Les fils ouverts : leurs passages surlignés
     const stop = watch(
@@ -362,6 +473,8 @@ export function bindCommentAnchors({ editor, session }) {
             stopFocus();
             unregister();
             editor.off('update', changed);
+            editor.off('transaction', onTransaction);
+            if (flushTimer !== null) flush();
         },
     };
 }
