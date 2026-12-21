@@ -71,3 +71,42 @@ test('le nom de la cible : la citation pour un passage, sinon le type du bloc', 
     assert.equal(commentLabel(doc, { kind: 'block', id: 'absent' }), null);
     assert.equal(commentLabel(doc, { kind: 'node', id: 'b-1' }), null);
 });
+
+test('l’ancre d’un passage : bloc, texte cité sans espaces autour, rang parmi les mêmes passages', async () => {
+    const { passageAnchor, sameAnchor } = await import('../src/extensions/Comments.js');
+    // « le chat » apparaît deux fois (Le/le, sensible à la casse : une fois « le chat ») ; « chat » deux fois
+    assert.deepEqual(passageAnchor(doc, 15, 22), text('b-1', 'le chat', 0));
+    assert.deepEqual(passageAnchor(doc, 18, 22), text('b-1', 'chat', 1));
+    assert.deepEqual(passageAnchor(doc, 14, 23), text('b-1', 'le chat', 0));
+    assert.equal(sameAnchor(text('b-1', 'chat', 1), text('b-1', 'chat', 1)), true);
+    assert.equal(sameAnchor(text('b-1', 'chat', 1), text('b-1', 'chat', 0)), false);
+});
+
+test('le passage suivi avance avec le texte, et cède la place à une nouvelle ancre reçue', async () => {
+    const { trackPassages } = await import('../src/extensions/Comments.js');
+    const { EditorState } = await import('prosemirror-state');
+    const threads = [{ id: 't-1', anchor: text('b-1', 'le chat', 0) }];
+    const start = trackPassages(doc, threads, null, null);
+    assert.deepEqual([start.get('t-1').from, start.get('t-1').to], [15, 22]);
+
+    // On retouche le passage : « le chat » devient « le chien » ; la plage suit
+    const state = EditorState.create({ doc });
+    const tr = state.tr.insertText('chien', 18, 22);
+    const moved = trackPassages(tr.doc, threads, start, tr.mapping);
+    const range = moved.get('t-1');
+    assert.equal(tr.doc.textBetween(range.from, range.to), 'le chien');
+
+    // Du texte inséré avant le passage le décale
+    const before = state.tr.insertText('Oui. ', 1);
+    const shifted = trackPassages(before.doc, threads, start, before.mapping);
+    assert.deepEqual([shifted.get('t-1').from, shifted.get('t-1').to], [20, 27]);
+
+    // L'ancre du fil change (enregistrée) : le passage cité est recherché
+    const saved = [{ id: 't-1', anchor: text('b-1', 'le chien', 0) }];
+    const after = trackPassages(tr.doc, saved, moved, null);
+    assert.equal(tr.doc.textBetween(after.get('t-1').from, after.get('t-1').to), 'le chien');
+
+    // Le passage effacé entièrement : plus de plage, le fil se replie sur son bloc
+    const erased = state.tr.delete(15, 22);
+    assert.equal(trackPassages(erased.doc, threads, start, erased.mapping).has('t-1'), false);
+});
