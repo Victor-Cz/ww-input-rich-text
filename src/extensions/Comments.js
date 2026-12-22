@@ -95,51 +95,70 @@ export function commentLabel(doc, anchor, lang = 'fr') {
     return type ? type[en ? 'en' : 'fr'] : null;
 }
 
-/** Le texte d'un bloc, ses morceaux mis bout à bout (comme un passage cité). */
-const blockText = (doc, pos, node) => doc.textBetween(pos + 1, pos + node.nodeSize - 1, '', '');
+/** Le nombre de blocs de premier niveau sur lesquels un passage cité peut courir (un saut de ligne entre deux blocs). */
+const blocksOf = quote => 1 + (String(quote).match(/\n/g)?.length ?? 0);
+
+/**
+ * @name passageText
+ * @description Le texte de `count` blocs de premier niveau à partir de celui
+ * en `pos`, mis bout à bout, un saut de ligne entre deux blocs (comme un
+ * passage cité) : `{ text, first, pieces }`. `first` : la longueur du texte du
+ * premier bloc ; `pieces` : `[rang dans le texte, position, longueur]` de
+ * chaque morceau de texte du document.
+ */
+function passageText(doc, pos, count) {
+    const start = doc.resolve(pos).index(0);
+    const pieces = [];
+    let text = '';
+    let first = 0;
+    let blockPos = pos;
+    for (let i = start; i < Math.min(doc.childCount, start + count); i++) {
+        const node = doc.child(i);
+        if (i > start) text += '\n';
+        const inside = blockPos + 1;
+        node.descendants((child, childPos) => {
+            if (!child.isText) return true;
+            pieces.push([text.length, inside + childPos, child.text.length]);
+            text += child.text;
+            return false;
+        });
+        if (i === start) first = text.length;
+        blockPos += node.nodeSize;
+    }
+    return { text, first, pieces };
+}
 
 /**
  * @name quoteRange
- * @description Les positions `{ from, to }` du passage cité d'un bloc
- * (`occurrence` : son rang parmi les mêmes passages), null s'il ne s'y trouve
- * plus.
+ * @description Les positions `{ from, to }` du passage cité qui commence dans
+ * ce bloc et peut courir sur les suivants (`occurrence` : son rang parmi les
+ * mêmes passages qui y commencent), null s'il ne s'y trouve plus.
  */
 export function quoteRange(doc, block, quote, occurrence = 0) {
     if (!block || !quote) return null;
-    const text = blockText(doc, block.pos, block.node);
+    const { text, first, pieces } = passageText(doc, block.pos, blocksOf(quote));
     let index = -1;
     for (let i = 0; i <= occurrence; i++) {
         index = text.indexOf(quote, index + 1);
-        if (index < 0) return null;
+        if (index < 0 || index >= first) return null;
     }
     // Du rang dans le texte aux positions du document, morceau par morceau
-    let from = null;
-    let to = null;
-    let offset = 0;
     const start = index;
     const end = index + quote.length;
-    block.node.descendants((child, childPos) => {
-        if (to !== null) return false;
-        if (!child.isText) return true;
-        const length = child.text.length;
-        const absolute = block.pos + 1 + childPos;
-        if (from === null && start < offset + length) from = absolute + (start - offset);
-        if (end <= offset + length) {
-            to = absolute + (end - offset);
-            return false;
-        }
-        offset += length;
-        return true;
-    });
-    return from !== null && to !== null && to > from ? { from, to } : null;
+    const from = pieces.find(([offset, , length]) => start >= offset && start < offset + length);
+    const to = pieces.find(([offset, , length]) => end > offset && end <= offset + length);
+    if (!from || !to) return null;
+    const range = { from: from[1] + (start - from[0]), to: to[1] + (end - to[0]) };
+    return range.to > range.from ? range : null;
 }
 
 /**
  * @name passageAnchor
- * @description L'ancre du passage entre `from` et `to` : dans le bloc de
- * premier niveau où il commence (coupé à sa fin), le texte cité (sans espaces
- * autour) et son rang parmi les mêmes passages du bloc. Un passage trop long,
- * ou sans texte (image…), donne l'ancre du bloc. Null sans identifiant.
+ * @description L'ancre du passage entre `from` et `to` : le bloc de premier
+ * niveau où il commence, le texte cité (sans espaces autour ; un saut de ligne
+ * entre deux blocs quand il court sur les suivants) et son rang parmi les
+ * mêmes passages qui commencent dans ce bloc. Un passage trop long, ou sans
+ * texte (image…), donne l'ancre du bloc. Null sans identifiant.
  */
 export function passageAnchor(doc, from, to) {
     const $from = doc.resolve(from);
@@ -147,18 +166,29 @@ export function passageAnchor(doc, from, to) {
     const node = doc.nodeAt(top);
     const id = node?.attrs?.blockId;
     if (!id) return null;
-    const end = Math.min(to, top + node.nodeSize - 1);
-    const quote = doc.textBetween(from, end, '', '');
+    // Le texte des blocs que la sélection traverse, et la place de from et to
+    const last = Math.min(doc.resolve(Math.min(to, doc.content.size)).index(0), doc.childCount - 1);
+    const { text, first, pieces } = passageText(doc, top, Math.max(1, last - $from.index(0) + 1));
+    const at = pieces.find(([, position, length]) => position + length > from);
+    const start = at ? at[0] + Math.max(0, from - at[1]) : text.length;
+    const until = pieces.filter(([, position]) => position < to).pop();
+    const end = until ? until[0] + Math.min(until[2], to - until[1]) : start;
+    const quote = text.slice(start, Math.max(start, end));
     const trimmed = quote.trim();
     if (!trimmed || trimmed.length > QUOTE_MAX_LENGTH) return { kind: 'block', id, x: 1, y: 0 };
-    // Le rang du passage : combien de fois il apparaît dans le bloc avant lui
-    const before = doc.textBetween(top + 1, from, '', '') + quote.slice(0, quote.indexOf(trimmed));
-    const text = blockText(doc, top, node);
+    // Le passage commence dans un bloc suivant (sélection partie de la fin d'un bloc) : son ancre est là
+    const begin = start + quote.indexOf(trimmed);
+    if (begin >= first) {
+        const piece = pieces.find(([offset, , length]) => begin >= offset && begin < offset + length);
+        return piece ? passageAnchor(doc, piece[1] + (begin - piece[0]), to) : { kind: 'block', id, x: 1, y: 0 };
+    }
+    // Le rang du passage : combien de fois il commence plus tôt dans le bloc (dans le texte que lit quoteRange)
+    const reach = passageText(doc, top, blocksOf(trimmed)).text;
     let occurrence = 0;
-    let index = text.indexOf(trimmed);
-    while (index >= 0 && index < before.length) {
+    let index = reach.indexOf(trimmed);
+    while (index >= 0 && index < begin) {
         occurrence++;
-        index = text.indexOf(trimmed, index + 1);
+        index = reach.indexOf(trimmed, index + 1);
     }
     return { kind: 'text', block: id, quote: trimmed, occurrence };
 }

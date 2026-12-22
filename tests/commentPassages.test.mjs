@@ -110,3 +110,17 @@ test('le passage suivi avance avec le texte, et cède la place à une nouvelle a
     const erased = state.tr.delete(15, 22);
     assert.equal(trackPassages(erased.doc, threads, start, erased.mapping).has('t-1'), false);
 });
+
+test('un passage sélectionné sur plusieurs blocs est cité en entier, un saut de ligne entre les blocs', async () => {
+    const { passageAnchor, quoteRange, blockById } = await import('../src/extensions/Comments.js');
+    // b-1 : positions 1 à 29 (texte), b-2 : 31 à 45
+    const anchor = passageAnchor(doc, 15, 39);
+    assert.deepEqual(anchor, text('b-1', 'le chat mange.\nUn autre', 0));
+    // Le passage se retrouve à la même place, et se surligne sur les deux blocs
+    assert.deepEqual(quoteRange(doc, blockById(doc, 'b-1'), anchor.quote, anchor.occurrence), { from: 15, to: 39 });
+    assert.deepEqual(classes(passageDecorations(doc, [{ id: 't', anchor }], null)), [[15, 39, 'ww-rich-comment-passage', 't']]);
+    // Une sélection partie de la fin d'un bloc : le passage est dans le suivant
+    assert.deepEqual(passageAnchor(doc, 29, 39), text('b-2', 'Un autre', 0));
+    // Un passage qui ne commence plus dans son bloc ne s'y retrouve pas
+    assert.equal(quoteRange(doc, blockById(doc, 'b-1'), 'Un autre', 0), null);
+});
