@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { ref, shallowRef, watch } from 'vue';
 import * as Y from 'yjs';
-import { BRIDGE_KEY, BridgeProvider, bridgeRegistry, wrapperRegistry } from '../src/utils/bridgeProvider.js';
+import { BRIDGE_KEY, BridgeProvider, bridgeRegistry, wrapperRegistry, writersOf } from '../src/utils/bridgeProvider.js';
 
 const tick = () => new Promise(resolve => setTimeout(resolve, 5));
 
@@ -213,4 +213,62 @@ test('posé dans un ww-collab-wrapper : la session du wrapper, pas le pont de la
     collab.document.value = null;
     await tick();
     assert.equal(resets, 1, 'plus rien après destroy()');
+});
+
+test("writersOf : l'auteur du serveur seulement, pas les autres collègues", () => {
+    const peers = [
+        { clientId: 1, user: { id: 'u1', name: 'Ana', color: '#111111', icon: '', writer: false, writing: false } },
+        { clientId: 2, user: { id: '2', name: 'Search', color: '#7611FA', icon: '', writer: true, writing: true } },
+    ];
+    assert.deepEqual(
+        [...writersOf(peers)],
+        [[2, { user: { name: 'Search', color: '#7611FA', writer: true, writing: true } }]]
+    );
+    assert.equal(writersOf(null).size, 0);
+});
+
+test("dans un wrapper, l'agent qui écrit est dans l'awareness avant son texte, puis en part", async () => {
+    const doc = new Y.Doc();
+    const link = {
+        join: onUpdate => {
+            const listener = update => onUpdate(update);
+            doc.on('update', listener);
+            return { state: () => Y.encodeStateAsUpdate(doc), apply: () => true, leave: () => doc.off('update', listener) };
+        },
+    };
+    const peers = shallowRef([]);
+    const collab = { document: shallowRef(link), readOnly: ref(false), peers };
+    const document = new Y.Doc();
+    const provider = new BridgeProvider({
+        name: 'report:1',
+        document,
+        registry: wrapperRegistry(collab, 'report:1', watch),
+    });
+    providers.push(provider);
+    provider.connect();
+    await tick();
+
+    const writing = () => [...provider.awareness.getStates().values()].some(state => state.user?.writing === true);
+    const changes = [];
+    provider.awareness.on('change', change => changes.push(change));
+    let seenWithText = null;
+    document.on('update', () => (seenWithText = writing()));
+
+    // Même tour : l'agent est annoncé, puis son texte arrive
+    const agent = { clientId: 7, user: { name: 'Search', color: '#7611FA', writer: true, writing: true } };
+    peers.value = [agent];
+    doc.getText('body').insert(0, 'Écrit');
+    assert.equal(seenWithText, true);
+    assert.deepEqual(changes, [{ added: [7], updated: [], removed: [] }]);
+
+    // La souris d'un collègue : rien ne change pour l'éditeur
+    peers.value = [agent, { clientId: 8, user: { name: 'Ana', writer: false } }];
+    assert.equal(changes.length, 1);
+
+    peers.value = [{ ...agent, user: { ...agent.user, writing: false } }];
+    assert.equal(writing(), false);
+    assert.deepEqual(changes[1].updated, [7]);
+    peers.value = [];
+    assert.deepEqual(changes[2].removed, [7]);
+    assert.equal(provider.awareness.getStates().has(7), false);
 });

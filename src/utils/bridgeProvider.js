@@ -30,6 +30,9 @@
 // Limites de cette première version : l'awareness est locale (les curseurs des
 // collaborateurs ne passent pas encore par le pont), et les messages du serveur
 // (enregistrement, canaux) arrivent par le composant qui tient la session.
+// Seule exception : dans un ww-collab-wrapper, l'auteur d'une écriture du
+// serveur (l'agent) passe dans l'awareness de l'éditeur (cf. writersOf). Sans
+// lui, l'éditeur ne sait pas que l'agent écrit et ne dévoile pas son texte.
 
 import { Awareness } from 'y-protocols/awareness';
 import * as Y from 'yjs';
@@ -81,6 +84,24 @@ export function bridgeRegistry(target = hostWindow()) {
 }
 
 /**
+ * @name writersOf
+ * @description Les auteurs du serveur (`user.writer`) parmi les collègues de
+ * la session du wrapper (`peers`), en états d'awareness : Map clientId →
+ * { user }. Les autres collègues n'en sont pas : leurs curseurs ne passent pas
+ */
+export function writersOf(peers) {
+    const writers = new Map();
+    for (const peer of Array.isArray(peers) ? peers : []) {
+        if (peer?.user?.writer !== true) continue;
+        const { name, color, icon, writing } = peer.user;
+        writers.set(peer.clientId, {
+            user: { name, color, ...(icon ? { icon } : {}), writer: true, writing: writing === true },
+        });
+    }
+    return writers;
+}
+
+/**
  * @name wrapperRegistry
  * @description Le registre d'une seule session : celle du ww-collab-wrapper où
  * l'éditeur est posé (`inject('wwCollab')`, contrat v1 du wrapper), sous la
@@ -106,6 +127,14 @@ export function wrapperRegistry(collab, name, watchRef) {
                     if (link) callback(name, sessionOf(link));
                 },
                 { immediate: true }
+            ),
+        // Tout de suite (sync) : l'agent est annoncé juste avant ce qu'il
+        // écrit, l'éditeur doit le savoir quand le texte arrive
+        watchWriters: callback =>
+            watchRef(
+                () => collab.peers?.value ?? null,
+                peers => callback(writersOf(peers)),
+                { immediate: true, flush: 'sync' }
             ),
     };
 }
@@ -133,6 +162,9 @@ export class BridgeProvider {
         this.session = null;
         this.link = null;
         this.unwatch = null;
+        this.unwatchWriters = null;
+        /** Les auteurs du serveur posés dans l'awareness (cf. showWriters) : clientId → état en JSON */
+        this.writers = new Map();
         this.startTimer = null;
         this.joinedOnce = false;
         this.destroyed = false;
@@ -175,12 +207,42 @@ export class BridgeProvider {
             this.startTimer = null;
             if (this.destroyed) return;
             const registry = this.registry ?? bridgeRegistry(this.target);
+            // Avant la session : l'agent déjà au travail est connu quand le texte arrive
+            this.unwatchWriters = registry.watchWriters?.(writers => this.showWriters(writers)) ?? null;
             this.unwatch = registry.watch((name, session) => {
                 if (name !== this.name) return;
                 if (session) this.opened(session);
                 else this.closed();
             });
         }, 0);
+    }
+
+    /**
+     * Pose les auteurs du serveur dans l'awareness de l'éditeur, et en retire
+     * ceux qui sont partis, comme s'ils venaient du réseau. Sans `meta` :
+     * l'awareness n'expire que les états qui en ont une, ici c'est la session
+     * qui dit quand ils partent
+     */
+    showWriters(writers) {
+        const changes = { added: [], updated: [], removed: [] };
+        for (const [clientId, state] of writers) {
+            if (clientId === this.awareness.clientID) continue;
+            const signature = JSON.stringify(state);
+            const previous = this.writers.get(clientId);
+            if (previous === signature) continue;
+            this.writers.set(clientId, signature);
+            this.awareness.states.set(clientId, state);
+            changes[previous === undefined ? 'added' : 'updated'].push(clientId);
+        }
+        for (const clientId of [...this.writers.keys()]) {
+            if (writers.has(clientId)) continue;
+            this.writers.delete(clientId);
+            this.awareness.states.delete(clientId);
+            changes.removed.push(clientId);
+        }
+        if (!changes.added.length && !changes.updated.length && !changes.removed.length) return;
+        this.awareness.emit('change', [changes, this]);
+        this.awareness.emit('update', [changes, this]);
     }
 
     /** Une session du document s'ouvre */
@@ -224,6 +286,9 @@ export class BridgeProvider {
         this.startTimer = null;
         this.unwatch?.();
         this.unwatch = null;
+        this.unwatchWriters?.();
+        this.unwatchWriters = null;
+        this.showWriters(new Map());
         this.closed();
     }
 
