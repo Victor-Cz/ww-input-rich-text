@@ -414,6 +414,19 @@ export function bindCommentAnchors({ editor, session }) {
             }
             return blockRect(block.pos);
         },
+        // Un fil ouvert depuis une liste : son bloc ramené au milieu de la vue s'il en sort
+        reveal: anchor => {
+            const current = view();
+            if (!current) return false;
+            const id = anchor?.kind === 'block' ? anchor.id : anchor?.kind === 'text' ? anchor.block : null;
+            const block = blockById(current.state.doc, id);
+            const dom = block ? current.nodeDOM(block.pos) : null;
+            if (!dom?.getBoundingClientRect) return false;
+            const rect = dom.getBoundingClientRect();
+            const height = globalThis.innerHeight || document.documentElement.clientHeight;
+            if (rect.top < 0 || rect.bottom > height) dom.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+            return true;
+        },
         label: anchor => {
             const current = view();
             if (!current) return null;
