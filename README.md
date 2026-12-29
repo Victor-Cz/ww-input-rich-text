@@ -32,6 +32,7 @@ Before release, you can check build error by running `npm run build --name=my-el
 - Seul `Document ID` compte (le même nom de document que l'autre composant, ex. `article:<uuid>`) ; `WebSocket URL` et le token sont ignorés.
 - Se comporte comme le serveur du template : pas de versions ; l'enregistrement et les états du serveur viennent du composant qui tient la session (`saveDocument` ne fait rien).
 - Une coupure de la session coupe le lien ; à la session suivante, l'éditeur repart d'un document neuf (même chemin qu'une époque périmée).
+- Dans un `ww-collab-wrapper`, l'auteur d'une écriture du serveur (l'agent, `user.writer`) est repris de la présence du wrapper : son texte se dévoile (réglages `agent…`) et le suivi marche comme avec une connexion propre. Sans wrapper (pont de la fenêtre), non.
 - Pas encore dans ce mode : les curseurs des collaborateurs dans le texte.
 - Détail et contrat du pont : `src/utils/bridgeProvider.js`.
 
