@@ -113,6 +113,8 @@ export default {
         // Repère de dépôt : { color, height }, valeurs de l'instance (vides = défauts) ;
         // height ne sert qu'au gabarit « Drop ghost »
         ghost: { type: Object, default: () => ({}) },
+        // Sections fixes (extensions/FixedSections) : un titre du plan n'a pas de poignée
+        fixedSections: { type: Boolean, default: false },
     },
     inject: {
         useDropGhostLayout: { from: 'useDropGhostLayout', default: false },
@@ -322,6 +324,7 @@ export default {
             if (pos == null) return null;
             const doc = this.editor.state.doc;
             if (sectionLevel(doc.nodeAt(pos))) {
+                if (this.fixedSections) return null;
                 const section = sectionStartingAt(doc, pos);
                 return section ? { ...section, kind: 'section' } : null;
             }

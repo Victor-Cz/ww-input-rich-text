@@ -48,6 +48,14 @@ Before release, you can check build error by running `npm run build --name=my-el
 - Chargé à la demande : `extensions/Embeds.js` et son composant ne sont téléchargés que si `useEmbeds` est actif. Toute nouvelle fonctionnalité du composant suit cette règle (comme l'analyse SEO).
 - En collaboration, un serveur qui écrit le document doit connaître les nœuds `embed` et `inlineEmbed` (attributs `id`, `type`, `data` en texte JSON), sinon ils disparaissent du document partagé.
 
+## Sections fixes
+
+- `fixedSections` (Settings, éteint par défaut) : pour un contenu dont les sections sont décidées ailleurs (une fiche de Search : Présentation, Accès, FAQ). Les titres H2 qui portent un `sectionId`, posé par le serveur collab, deviennent des séparations : leur nom et une ligne. Personne ne les renomme, ne les déplace ni ne les efface ; leur note (ce qu'on y écrit) s'affiche en gris à la place du texte, tant que la section est vide. On écrit entre eux.
+- Effacer une sélection qui traverse des sections, ou taper par-dessus, vide leur texte et garde les titres. Un titre H1 à H3 ajouté dans une section passe en H4. Un clic sur un titre ou une note met le curseur dans le texte de la section. Un titre fixe n'a pas de poignée de déplacement.
+- Ce qui vient de Yjs (le serveur, un collègue, une annulation) passe toujours : le serveur reste seul juge des sections, l'éditeur évite seulement qu'on les touche.
+- La ligne : variable CSS `--rich-fixed-section-line`, `#ebebeb` par défaut.
+- Chargé à la demande (`extensions/FixedSections.js`, `utils/fixedSections.js`) ; changer l'option recharge l'éditeur.
+
 ## Glisser-déposer
 
 - `enableDragDrop` (Settings, éteint par défaut) : la poignée qui apparaît au survol déplace aussi chaque autre bloc de premier niveau, seul : paragraphes, listes, citations, titres H4 à H6, images, tableaux, blocs embarqués. Celle des titres H2 / H3, toujours là, déplace leur section ; le H1, le frontmatter et les notes de section ne bougent pas. Un seul mécanisme pour tous : `components/BlockControls.vue`.

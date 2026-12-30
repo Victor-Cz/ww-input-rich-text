@@ -370,6 +370,12 @@
             "defaultValue": false
         },
         {
+            "name": "fixedSections",
+            "description": "Fixed sections, for a content whose sections are decided elsewhere (a sheet of Search). The H2 headings that carry a section id, set by the collaboration server, become separators (their name and a line) that cannot be renamed, moved or deleted, and their note (what to write there) shows in grey as a placeholder while the section is empty: people write between them. Deleting or typing over a selection that crosses sections clears their text and keeps the headings; an H1 to H3 typed in a section becomes an H4. Changes from the server always apply. Line color: CSS variable --rich-fixed-section-line. The code is loaded only when this is true; changing it reloads the editor.",
+            "type": "boolean",
+            "defaultValue": false
+        },
+        {
             "name": "useDropGhostLayout",
             "description": "Draw where the block lands with the dropGhostLayoutElement slot instead of the default drop line; the slot is laid over the text, sized like the block, and reads the `drop` local context. Only with enableDragDrop.",
             "type": "boolean",

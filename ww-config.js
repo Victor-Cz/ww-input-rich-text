@@ -114,6 +114,7 @@ export default {
             ['useImageTemplates', 'useImageLayout'],
             ['useEmbedTemplates', 'useEmbeds'],
             ['dragDropTitle', 'enableDragDrop', 'useDropGhostLayout', 'dragDropInfobox'],
+            'fixedSections',
             ['useLinkTemplates', 'linkEditing', 'useLinkLayoutPopover', 'forceLinkPopoverDisplay', 'seoSiteDomain'],
             'mentionInfobox',
             [
@@ -1780,6 +1781,27 @@ export default {
             propertyHelp: {
                 tooltip:
                     'Move handle for every block, drop ghost, and drops from the page: give an element the attribute data-rich-drop = {"type":"chart","data":{…}} and draggable = true. Edition only.',
+            },
+            /* wwEditor:end */
+        },
+        fixedSections: {
+            section: 'settings',
+            label: { en: 'Fixed sections', fr: 'Sections fixes' },
+            type: 'OnOff',
+            defaultValue: false,
+            bindable: true,
+            description: {
+                en: 'The H2 headings of the plan written by the collaboration server become separators, a name and a line, that nobody renames, moves or deletes: people write between them. For a content whose sections are decided elsewhere (a sheet). Loaded only when enabled.',
+                fr: "Les titres H2 du plan écrit par le serveur de collaboration deviennent des séparations, un nom et une ligne, que personne ne renomme, ne déplace ni n'efface : on écrit entre elles. Pour un contenu dont les sections sont décidées ailleurs (une fiche). Chargé seulement si l'option est active.",
+            },
+            /* wwEditor:start */
+            bindingValidation: {
+                type: 'boolean',
+                tooltip: 'true: the H2 headings of the plan are locked separators; false: ordinary headings',
+            },
+            propertyHelp: {
+                tooltip:
+                    'Locks the H2 headings that carry a section id (set by the collaboration server); their note becomes the placeholder of an empty section. An H1 to H3 typed in a section becomes an H4. Line color: CSS variable --rich-fixed-section-line. Changing it reloads the editor.',
             },
             /* wwEditor:end */
         },

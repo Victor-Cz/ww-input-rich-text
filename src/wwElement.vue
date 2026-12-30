@@ -315,6 +315,7 @@
                         :editor="richEditor"
                         :drag-drop="dragDropActive ? dragDropModule : null"
                         :ghost="dropGhostOptions"
+                        :fixed-sections="editorConfig.fixedSections"
                     />
                 </teleport>
 
@@ -759,6 +760,8 @@ export default {
         loading: false,
         // Module du glisser-déposer (extensions/DragDrop), chargé par loadDragDrop
         dragDropModule: null,
+        // Module des sections fixes (extensions/FixedSections), chargé par loadFixedSections
+        fixedSectionsModule: null,
         // Mode historique : frise chronologique des versions
         versionHistory: {
             active: false,
@@ -1394,6 +1397,8 @@ export default {
                 useEmbeds: !!this.content.useEmbeds,
                 // Glisser-déposer : son extension capte les blocs glissés depuis la page
                 dragDrop: !!this.content.enableDragDrop,
+                // Sections fixes : son extension garde les titres du plan
+                fixedSections: !!this.content.fixedSections,
                 image: {
                     inline: this.content.img?.inline,
                     allowBase64: true,
@@ -1688,6 +1693,7 @@ export default {
             const missing = [];
             if (this.editorConfig.useEmbeds && !this.embedsModule) missing.push(this.loadEmbeds());
             if (this.editorConfig.dragDrop && !this.dragDropModule) missing.push(this.loadDragDrop());
+            if (this.editorConfig.fixedSections && !this.fixedSectionsModule) missing.push(this.loadFixedSections());
             if (this.commentsEnabled && !this.commentsModule) missing.push(this.loadComments());
             if (missing.length) {
                 // Un seul rechargement, même si l'éditeur est redemandé entre-temps
@@ -1857,6 +1863,8 @@ export default {
                 if (this.editorConfig.useEmbeds) extensions.push(...this.embedsModule.embedExtensions());
                 // Glisser-déposer : blocs glissés depuis la page (avant la ligne de dépôt de Tiptap)
                 if (this.editorConfig.dragDrop) extensions.push(this.dragDropModule.dragDropExtension());
+                // Sections fixes : les titres du plan séparent les parties du texte, sans se modifier
+                if (this.editorConfig.fixedSections) extensions.push(this.fixedSectionsModule.FixedSections);
                 // Serveur du template : un identifiant par bloc, que son schéma connaît aussi
                 // (les commentaires s'y rattachent)
                 if (this.shouldEnableCollaboration && this.isTemplate()) extensions.push(BlockIds);
@@ -3277,6 +3285,24 @@ export default {
             }
             return this.dragDropLoading;
         },
+        // ===== Sections fixes (fixedSections) =====
+        // Charge le module à la demande, une seule fois. Rend null si le
+        // chargement échoue : le prochain appel réessaie
+        loadFixedSections() {
+            if (!this.fixedSectionsLoading) {
+                this.fixedSectionsLoading = import('./extensions/FixedSections.js')
+                    .then(module => {
+                        this.fixedSectionsModule = module;
+                        return module;
+                    })
+                    .catch(error => {
+                        console.error('[Editor] Fixed sections could not be loaded:', error);
+                        this.fixedSectionsLoading = null;
+                        return null;
+                    });
+            }
+            return this.fixedSectionsLoading;
+        },
         // ===== Commentaires du wrapper de collaboration =====
         // Charge le module à la demande, une seule fois. Rend null si le
         // chargement échoue : le prochain appel réessaie
@@ -3765,6 +3791,8 @@ export default {
         this.embedsLoading = null;
         // Chargement du module du glisser-déposer (loadDragDrop)
         this.dragDropLoading = null;
+        // Chargement du module des sections fixes (loadFixedSections)
+        this.fixedSectionsLoading = null;
         // Module des commentaires du wrapper (extensions/Comments), chargé par loadComments,
         // et l'inscription de l'éditeur auprès du wrapper
         this.commentsModule = null;
@@ -4114,6 +4142,66 @@ export default {
                 color: #a1a1aa;
                 pointer-events: none;
                 user-select: none;
+            }
+        }
+
+        /* Sections fixes (cf. extensions/FixedSections) : le titre du plan
+           devient une séparation, son nom et une ligne ; sa note, un exemple
+           gris à la place du texte tant qu'il n'y en a pas */
+        h2.ww-fixed-section:not(.embed-node *) {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin: 32px 0 12px;
+            font-size: 14px;
+            line-height: 20px;
+            text-align: left;
+            cursor: default;
+            user-select: none;
+
+            &::after {
+                content: '';
+                flex: 1 1 auto;
+                height: 1px;
+                background-color: var(--rich-fixed-section-line, #ebebeb);
+            }
+        }
+
+        [data-section-note].ww-fixed-section__note {
+            display: none;
+
+            /* Posée sur le paragraphe vide qui la suit, sans prendre de place */
+            &:has(+ p > br.ProseMirror-trailingBreak:only-child) {
+                display: block;
+                height: 0;
+                padding: 0;
+                background-color: transparent;
+                font-size: 1em;
+                color: #a1a1aa;
+                pointer-events: none;
+                user-select: none;
+            }
+
+            &::before,
+            .ww-bloc-badge {
+                display: none;
+            }
+
+            p,
+            li {
+                color: inherit;
+                font-size: var(--p-fontSize);
+                line-height: var(--p-lineHeight);
+            }
+
+            p {
+                margin: var(--p-margin-top) 0 0;
+            }
+
+            ul {
+                margin: 0;
+                padding: 0;
+                list-style: none;
             }
         }
 
