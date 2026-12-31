@@ -68,41 +68,106 @@ export function contentWords(phrase, stopWords) {
 // Le texte est déjà normalisé (minuscules, sans accent) avant racinisation.
 const MIN_STEM = 3;
 
-// Terminaisons fléchies, de la plus longue à la plus courte (une seule est
-// retirée, la plus longue applicable). Formes désaccentuées (é → e, ée → ee…).
-// On couvre pluriels, féminins, -al/-aux, participes (-é) et présent (-e), plus
-// les terminaisons anglaises. On EXCLUT volontairement les terminaisons verbales
+// La racine se prend en deux temps, pour qu'un mot et son pluriel arrivent
+// toujours au même endroit : le singulier d'abord, puis une terminaison.
+//
+// 1. Terminaisons du pluriel → leur singulier (la première qui s'applique).
+const PLURALS = [
+    ['eaux', 'eau'], // tableaux, réseaux
+    ['aux', 'al'], // journaux, locaux
+    ['ies', 'ie'], // catégories, companies
+    ['s', ''],
+    ['x', ''],
+];
+
+// 2. Terminaisons d'un singulier, de la plus longue à la plus courte (une seule
+// est retirée, la plus longue applicable). Formes désaccentuées (é → e, ée → ee…).
+// On couvre féminins, participes (-é) et présent (-e), plus les terminaisons
+// anglaises. On EXCLUT volontairement les terminaisons verbales
 // ambiguës (-ons, -ent, -ais, -ait) : elles collisionnent avec des noms très
 // courants (soluti[ons], docum[ent]s, pal[ais]) et casseraient l'alignement
 // singulier/pluriel des noms — de loin le cas dominant en SEO. Conséquence
 // assumée : les formes conjuguées « optimisons / optimisent » ne se ramènent pas
-// à « optimiser » (mais « optimise » et « optimisé » oui).
+// à « optimiser » (mais « optimise » et « optimisé » oui). Le nom d'action et
+// son verbe (« optimisation / optimiser ») se rejoignent à part, voir verbKey.
 const INFLECTIONS = [
-    'ales', 'eaux',
-    'aux', 'als', 'ing', 'ies', 'ied', 'ees',
-    'al', 'er', 'ir', 'ez', 'ed', 'es', 'ee',
-    's', 'x', 'e', 'y',
+    ['elle', 'el'], // professionnelle
+    ['enne', 'en'], // européenne
+    ['iere', 'i'], // première, comme premier
+    ['tive', 'tif'], // administrative
+    ['sive', 'sif'], // exclusive
+    ['ale', 'al'], // sociale
+    ['ing', ''],
+    ['ied', 'i'],
+    ['er', ''],
+    ['ir', ''],
+    ['ez', ''],
+    ['ed', ''],
+    ['ee', ''],
+    ['e', ''],
+    ['y', 'i'], // company, comme companies
 ];
 
-/** Racine d'un mot déjà normalisé : retire une terminaison fléchie si la racine
- *  restante garde au moins MIN_STEM caractères. */
-export function stemWord(word) {
-    if (word.length <= MIN_STEM) return word;
-    for (const suffix of INFLECTIONS) {
-        if (word.length - suffix.length >= MIN_STEM && word.endsWith(suffix)) {
-            return word.slice(0, word.length - suffix.length);
-        }
+// Noms anglais en -er qui, sans leur terminaison, deviendraient un autre mot
+// (« customer » n'est pas « custom », « manager » n'est pas « manage »)
+const NOUNS_IN_ER = new Set(['customer', 'manager']);
+
+/** Remplace la première terminaison de la liste qui laisse au moins MIN_STEM caractères. */
+function replaceEnding(word, endings) {
+    for (const [ending, replacement] of endings) {
+        const length = word.length - ending.length;
+        if (length >= MIN_STEM && word.endsWith(ending)) return word.slice(0, length) + replacement;
     }
     return word;
 }
 
+/** Singulier d'un mot déjà normalisé (« process » et « business » gardent leur -ss). */
+function singularize(word) {
+    if (word.length <= MIN_STEM || word.endsWith('ss')) return word;
+    return replaceEnding(word, PLURALS);
+}
+
+/** Racine d'un mot déjà normalisé (minuscules, sans accent). */
+export function stemWord(word) {
+    const singular = singularize(word);
+    if (singular.length <= MIN_STEM || NOUNS_IN_ER.has(singular)) return singular;
+    return replaceEnding(singular, INFLECTIONS);
+}
+
+// Le nom d'une action et l'infinitif du même verbe (français) : « déclaration /
+// déclarer », « hébergement / héberger », « vérification / vérifier ».
+// L'infinitif SEUL, jamais le participe ni un autre nom : « recommandation »
+// n'est pas « recommandé », « association » n'est pas « associé », « formation »
+// n'est pas « forme ». C'est pourquoi ce n'est pas une terminaison de plus dans
+// INFLECTIONS, qui les confondrait.
+const ACTION_NOUN = /^(.{3,}?)(?:ations?|ements?)$/;
+const INFINITIVE = /^(.{3,}?)er$/;
+
+/**
+ * Clé commune d'un nom d'action et de son infinitif, null pour tout autre mot.
+ * `word` : déjà normalisé (minuscules, sans accent).
+ */
+export function verbKey(word) {
+    const noun = ACTION_NOUN.exec(word);
+    if (noun) return noun[1];
+    if (NOUNS_IN_ER.has(word)) return null;
+    const verb = INFINITIVE.exec(word);
+    if (!verb) return null;
+    // vérifi-er → vérific-ation, appliqu-er → applic-ation
+    return verb[1].replace(/ifi$/, 'ific').replace(/iqu$/, 'ic');
+}
+
 const TOKEN_REGEX = /[\p{L}\p{N}]+/gu;
+
+function makeToken(raw, start, end) {
+    return { raw, start, end, singular: singularize(raw), stem: stemWord(raw), verb: verbKey(raw) };
+}
 
 /** Tokens d'un texte avec racine et positions [start, end) dans le texte. */
 function tokenizeStems(normalized) {
     const tokens = [];
     for (const match of normalized.matchAll(TOKEN_REGEX)) {
-        tokens.push({ raw: match[0], start: match.index, end: match.index + match[0].length, stem: stemWord(match[0]) });
+        tokens.push(makeToken(match[0], match.index, match.index + match[0].length));
     }
     return tokens;
 }
@@ -138,6 +203,98 @@ function getStopSet(stopWords) {
     return set;
 }
 
+// Mots vides qui changent le sens d'une recherche : « logiciel pas cher » n'est
+// pas « logiciel cher », « facture sans TVA » n'est pas « facture TVA ». Gardés
+// quand on cherche ou compare un mot-clé.
+const NEGATIONS = ['pas', 'sans', 'non', 'no', 'not', 'without'];
+const KEYWORD_STOP_SET_CACHE = new WeakMap();
+
+function getKeywordStopSet(stopWords) {
+    const stopSet = getStopSet(stopWords);
+    let set = KEYWORD_STOP_SET_CACHE.get(stopSet);
+    if (!set) {
+        set = new Set([...stopSet].filter(word => !NEGATIONS.includes(word)));
+        KEYWORD_STOP_SET_CACHE.set(stopSet, set);
+    }
+    return set;
+}
+
+/**
+ * Deux tokens sont-ils le même mot ? Même racine, ou nom d'action et infinitif
+ * du même verbe (`verbs`).
+ */
+function sameWord(a, b, verbs) {
+    return a.stem === b.stem || (verbs && a.verb !== null && a.verb === b.verb);
+}
+
+// Le nom d'action rejoint son verbe en français (en anglais, -er fait aussi des
+// noms : « foundation / founder »), sauf en mode 'exact', l'expression telle quelle.
+function joinsVerbs(opts) {
+    return opts.lang === 'fr' && opts.mode !== 'exact';
+}
+
+// Mots voisins une fois collés, au singulier (« auto entrepreneurs » →
+// « autoentrepreneur ») : mot collé → index du 1er des deux. Et les mots du texte,
+// au singulier. Mémoïsés par tableau de tokens, donc par texte.
+const PAIRS_CACHE = new WeakMap();
+const SINGULARS_CACHE = new WeakMap();
+
+function getPairs(tokens) {
+    let pairs = PAIRS_CACHE.get(tokens);
+    if (!pairs) {
+        pairs = new Map();
+        for (let i = 0; i + 1 < tokens.length; i++) {
+            // Voisins directs : une espace ou un trait d'union entre les deux
+            if (tokens[i + 1].start - tokens[i].end > 1) continue;
+            const glued = singularize(tokens[i].raw + tokens[i + 1].raw);
+            if (pairs.has(glued)) pairs.get(glued).push(i);
+            else pairs.set(glued, [i]);
+        }
+        PAIRS_CACHE.set(tokens, pairs);
+    }
+    return pairs;
+}
+
+function getSingulars(tokens) {
+    let singulars = SINGULARS_CACHE.get(tokens);
+    if (!singulars) {
+        singulars = new Set(tokens.map(token => token.singular));
+        SINGULARS_CACHE.set(tokens, singulars);
+    }
+    return singulars;
+}
+
+function gluePairs(tokens, words) {
+    const starts = new Set(words.flatMap(word => getPairs(tokens).get(word) || []));
+    if (!starts.size) return tokens;
+    const glued = [];
+    for (let i = 0; i < tokens.length; i++) {
+        if (starts.has(i)) {
+            glued.push(makeToken(tokens[i].raw + tokens[i + 1].raw, tokens[i].start, tokens[i + 1].end));
+            i++;
+        } else glued.push(tokens[i]);
+    }
+    return glued;
+}
+
+/**
+ * Accorde l'écriture des mots composés entre un texte et des phrases-clés :
+ * « auto-entrepreneur », « auto entrepreneur » et « autoentrepreneur » sont le
+ * même mot. Deux mots voisins ne sont collés que si l'autre côté les écrit
+ * collés : aucune liste de préfixes, aucun mot inventé.
+ * Retourne { tokens, phrases }, les tableaux d'entrée quand rien ne change.
+ */
+function alignCompounds(tokens, phrases) {
+    const compounds = new Set();
+    for (const phrase of phrases) {
+        for (const word of getPairs(phrase).keys()) if (getSingulars(tokens).has(word)) compounds.add(word);
+        for (const word of getSingulars(phrase)) if (getPairs(tokens).has(word)) compounds.add(word);
+    }
+    if (!compounds.size) return { tokens, phrases };
+    const words = [...compounds];
+    return { tokens: gluePairs(tokens, words), phrases: phrases.map(phrase => gluePairs(phrase, words)) };
+}
+
 /**
  * Trouve toutes les occurrences d'une phrase-clé dans un texte, en comparant
  * les racines (tolérance casse, accents, et variations fléchies / lemmatisées).
@@ -152,24 +309,25 @@ function getStopSet(stopWords) {
  * (défaut), on exige une suite de tokens strictement contigus.
  */
 export function findPhraseMatches(text, phrase, opts = {}) {
-    const stopSet = opts.fullLemma ? getStopSet(opts.stopWords) : null;
+    const stopSet = opts.fullLemma ? getKeywordStopSet(opts.stopWords) : null;
+    const verbs = joinsVerbs(opts);
 
-    const phraseTokens = tokenizeCached(phrase);
-    const stems = (stopSet ? phraseTokens.filter(token => !stopSet.has(token.raw)) : phraseTokens)
-        .map(token => token.stem);
-    if (!stems.length) return [];
+    const aligned = alignCompounds(tokenizeCached(text), [tokenizeCached(phrase)]);
+    const [phraseTokens] = aligned.phrases;
+    const words = stopSet ? phraseTokens.filter(token => !stopSet.has(token.raw)) : phraseTokens;
+    if (!words.length) return [];
 
-    let tokens = tokenizeCached(text);
+    let { tokens } = aligned;
     // Mode complet : on matche sur la sous-suite des mots de contenu (les mots
     // vides intercalés sont sautés mais restent inclus dans la plage surlignée).
     if (stopSet) tokens = tokens.filter(token => !stopSet.has(token.raw));
 
     const matches = [];
-    const n = stems.length;
+    const n = words.length;
     for (let i = 0; i + n <= tokens.length; i++) {
         let ok = true;
         for (let j = 0; j < n; j++) {
-            if (tokens[i + j].stem !== stems[j]) {
+            if (!sameWord(tokens[i + j], words[j], verbs)) {
                 ok = false;
                 break;
             }
@@ -179,12 +337,12 @@ export function findPhraseMatches(text, phrase, opts = {}) {
     return matches;
 }
 
-// Racines uniques des mots significatifs d'une phrase-clé (mots vides retirés ;
+// Mots significatifs d'une phrase-clé, chacun une fois (mots vides retirés ;
 // une phrase-clé faite uniquement de mots vides les garde tous).
-function keyphraseStems(phrase, stopSet) {
-    const tokens = tokenizeCached(phrase);
+function keyphraseWords(tokens, stopSet) {
     const content = tokens.filter(token => !stopSet.has(token.raw));
-    return [...new Set((content.length ? content : tokens).map(token => token.stem))];
+    const words = new Map((content.length ? content : tokens).map(token => [token.stem, token]));
+    return [...words.values()];
 }
 
 // Modes de correspondance d'un mot-clé (réglables séparément pour le principal
@@ -194,7 +352,8 @@ export const MATCHING_MODES = ['exact', 'stopWords', 'anyOrder'];
 /**
  * Trouve un mot-clé (le principal + ses synonymes, ou un secondaire) dans un
  * texte, selon `opts.mode` (racines comparées dans tous les cas : casse,
- * accents et flexions tolérés) :
+ * accents, flexions et mots composés collés ou non tolérés ; avec `opts.lang`
+ * 'fr', un nom d'action vaut aussi son infinitif, hors 'exact') :
  * - 'exact' (défaut) : l'expression telle quelle, mots contigus dans l'ordre ;
  * - 'stopWords' : idem, mais les mots vides (de, la, des…) sont ignorés des
  *   deux côtés (voir findPhraseMatches) ;
@@ -212,7 +371,7 @@ export const MATCHING_MODES = ['exact', 'stopWords', 'anyOrder'];
  */
 export function findKeywordMatches(text, phrases, opts = {}) {
     if (opts.mode !== 'anyOrder') {
-        const phraseOptions = { stopWords: opts.stopWords, fullLemma: opts.mode === 'stopWords' };
+        const phraseOptions = { ...opts, fullLemma: opts.mode === 'stopWords' };
         const seen = new Set();
         const ranges = (phrases || [])
             .flatMap(phrase => findPhraseMatches(text, phrase, phraseOptions))
@@ -226,12 +385,14 @@ export function findKeywordMatches(text, phrases, opts = {}) {
         return { count: ranges.length, ranges };
     }
 
-    const stopSet = getStopSet(opts.stopWords);
-    const keyphrases = (phrases || []).map(phrase => keyphraseStems(phrase, stopSet)).filter(stems => stems.length);
+    const stopSet = getKeywordStopSet(opts.stopWords);
+    const verbs = joinsVerbs(opts);
+    const aligned = alignCompounds(tokenizeCached(text), (phrases || []).map(tokenizeCached));
+    const keyphrases = aligned.phrases.map(phrase => keyphraseWords(phrase, stopSet)).filter(words => words.length);
     const result = { count: 0, ranges: [] };
     if (!keyphrases.length) return result;
 
-    const tokens = tokenizeCached(text);
+    const { tokens } = aligned;
     let index = 0;
     const sentences = opts.singleSentence ? [{ start: 0, end: text.length }] : splitSentences(text);
     for (const sentence of sentences) {
@@ -241,15 +402,19 @@ export function findKeywordMatches(text, phrases, opts = {}) {
         while (index < tokens.length && tokens[index].end <= sentence.end) index++;
         const sentenceTokens = tokens.slice(first, index);
 
-        const stemCounts = new Map();
-        for (const token of sentenceTokens) stemCounts.set(token.stem, (stemCounts.get(token.stem) || 0) + 1);
         let best = 0;
-        const foundStems = new Set();
-        for (const stems of keyphrases) {
-            const occurrences = Math.min(...stems.map(stem => stemCounts.get(stem) || 0));
+        const foundWords = [];
+        for (const words of keyphrases) {
+            let occurrences = Infinity;
+            for (const word of words) {
+                let count = 0;
+                for (const token of sentenceTokens) if (sameWord(token, word, verbs)) count++;
+                occurrences = Math.min(occurrences, count);
+                if (!occurrences) break;
+            }
             if (!occurrences) continue;
             best = Math.max(best, occurrences);
-            for (const stem of stems) foundStems.add(stem);
+            foundWords.push(...words);
         }
         if (!best) continue;
 
@@ -257,13 +422,34 @@ export function findKeywordMatches(text, phrases, opts = {}) {
         let previous = -2;
         for (let position = 0; position < sentenceTokens.length; position++) {
             const token = sentenceTokens[position];
-            if (!foundStems.has(token.stem)) continue;
+            if (!foundWords.some(word => sameWord(token, word, verbs))) continue;
             if (position === previous + 1) result.ranges[result.ranges.length - 1].end = token.end;
             else result.ranges.push({ start: token.start, end: token.end });
             previous = position;
         }
     }
     return result;
+}
+
+/**
+ * Ce qu'une recherche (`query`) est pour un mot-clé (`keyword`) :
+ * - 'same' : la même, autrement écrite — mêmes mots significatifs, à la casse,
+ *   aux accents, à l'ordre, aux flexions et aux mots composés près ;
+ * - 'longer' : tous les mots du mot-clé, et d'autres (« logiciel de paie » →
+ *   « logiciel de paie PME ») ;
+ * - null : une autre recherche. Un synonyme (« CA » pour « chiffre
+ *   d'affaires ») en est une : il se déclare en variante.
+ * Mêmes règles que findKeywordMatches ; `opts` : { stopWords, lang }.
+ */
+export function compareKeywords(keyword, query, opts = {}) {
+    const stopSet = getKeywordStopSet(opts.stopWords);
+    const verbs = joinsVerbs(opts);
+    const { tokens, phrases } = alignCompounds(tokenizeCached(query), [tokenizeCached(keyword)]);
+    const wanted = keyphraseWords(phrases[0], stopSet);
+    const given = keyphraseWords(tokens, stopSet);
+    const has = (words, word) => words.some(other => sameWord(word, other, verbs));
+    if (!wanted.length || !wanted.every(word => has(given, word))) return null;
+    return given.every(word => has(wanted, word)) ? 'same' : 'longer';
 }
 
 /** Racines uniques des mots d'un texte, mots vides (`stopWords`) exclus. */

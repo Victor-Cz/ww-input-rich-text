@@ -59,8 +59,9 @@ export function analyzeModel(contentModel, rawOptions = {}) {
     const phrases = options.keyword ? [options.keyword, ...options.synonyms] : [];
     // Options de matching, partagées par tous les checks : une pour le mot-clé
     // principal (+ synonymes), une pour les secondaires — chacune son mode.
-    const matchOptions = { stopWords: wordLists.stopWords, mode: options.keywordMatching };
-    const secondaryMatchOptions = { stopWords: wordLists.stopWords, mode: options.secondaryMatching };
+    const { stopWords } = wordLists;
+    const matchOptions = { stopWords, lang: options.lang, mode: options.keywordMatching };
+    const secondaryMatchOptions = { stopWords, lang: options.lang, mode: options.secondaryMatching };
     // Occurrences du mot-clé (+ synonymes) dans tout le document, { count, ranges } :
     // calculées une seule fois, partagées entre les checks keyword et les stats.
     const keywordMatches = phrases.length

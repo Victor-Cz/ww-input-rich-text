@@ -1,0 +1,107 @@
+# Ce qu'une recherche est pour un mot-clé (cf. compareKeywords) :
+#   same    la même recherche, autrement écrite
+#   longer  le mot-clé, avec des mots en plus
+#   other   une autre recherche
+# Format : langue;mot-clé;recherche;attendu — à enrichir à chaque erreur vue en réel.
+# Un faux « same » est grave (deux sujets confondus), un « same » manqué se rattrape
+# par une variante déclarée : dans le doute, other.
+
+# --- Casse, accents, pluriels, petits mots, ordre
+fr;logiciel kyc;logiciels KYC;same
+fr;logiciel de paie;logiciel paie;same
+fr;alternative payfit;alternatives à payfit;same
+fr;verification d'identite;vérification identité;same
+fr;payfit avis;avis payfit;same
+fr;expert comptable en ligne;expert-comptable en ligne;same
+fr;date limite déclaration 2035;dates limites déclaration 2035;same
+fr;prix d'un avocat;prix avocats;same
+fr;journal des achats;journaux achats;same
+fr;logiciel comptabilité indépendant;logiciel de comptabilité pour les indépendants;same
+fr;calculer impôt micro entreprise;calcul impôts micro-entreprise;same
+en;invoice template;invoice templates;same
+en;invoicing software for freelancers;invoicing software freelancer;same
+
+# --- Pluriels et féminins qui ne se rejoignaient pas
+fr;modèle dossier de candidature;modèles dossiers de candidature;same
+fr;tableau de bord rh;tableaux de bord RH;same
+fr;réseau social entreprise;réseaux sociaux entreprises;same
+fr;simulateur charge sociale;simulateurs charges sociales;same
+fr;catégorie comptable;catégories comptables;same
+fr;formation professionnelle;formations professionnel;same
+fr;entreprise individuelle;entreprise individuel;same
+fr;aide première embauche;aides premier embauche;same
+fr;démarche administrative;démarches administratif;same
+fr;local commercial;locaux commerciaux;same
+en;company policy;companies policies;same
+en;team meeting;team meetings;same
+fr;tableau de bord;table de bord;other
+
+# --- Mots composés, collés ou non
+fr;déclaration urssaf auto entrepreneur;déclaration urssaf autoentrepreneur;same
+fr;statut autoentrepreneur;statuts auto-entrepreneur;same
+fr;micro-entreprise plafond;plafond microentreprise;same
+fr;site e-commerce;site ecommerce;same
+en;email marketing;e-mail marketing;same
+
+# --- Le nom de l'action et son infinitif
+fr;déclaration chiffre d'affaires;déclarer son chiffre d'affaires;same
+fr;comment créer une sci;création de sci;same
+fr;vérifier un numéro de siret;vérification numéro siret;same
+fr;hébergement site web;héberger son site web;same
+fr;recruter un développeur;recrutement développeur;same
+fr;financer sa formation;financement formation;same
+
+# --- Des noms proches qui ne sont pas la même recherche
+fr;lettre recommandation;lettre recommandée;other
+fr;association sci;associé sci;other
+fr;réglementation facture;règlement facture;other
+fr;formation juridique;forme juridique;other
+fr;fondation entreprise;fonds entreprise;other
+fr;responsabilité rh;responsable rh;other
+fr;réservation légale;réserve légale;other
+fr;animation entreprise;animal entreprise;other
+fr;formation excel;format excel;other
+fr;hébergement site web;hébergeur site web;other
+fr;management de projet;manager de projet;other
+fr;comptes annuels;comptable annuel;other
+fr;assurance vie;assureur vie;other
+fr;location voiture;localisation voiture;other
+en;foundation company;founder company;other
+en;project management;project manager;other
+en;customer support;custom support;other
+fr;contrat principal;contrat principe;other
+fr;facture générée;générer facture;same
+
+# --- Une négation change la recherche
+fr;logiciel pas cher;logiciel cher;other
+fr;facture sans tva;facture tva;other
+fr;auto entrepreneur siret;auto entrepreneur sans siret;longer
+en;no code app builder;code app builder;other
+
+# --- Même tête, autre sujet
+fr;logiciel kyc;logiciel crm;other
+fr;alternative payfit;alternative lucca;other
+fr;logiciel de paie;fiche de paie;other
+fr;vérification d'identité;usurpation d'identité;other
+fr;créer une sci;dissoudre une sci;other
+fr;payfit avis;payfit tarif;other
+fr;onboarding client;offboarding client;other
+fr;signature électronique;signature manuscrite;other
+fr;déclaration 2035;déclaration 2042;other
+fr;date limite 2035 2026;date limite 2035 2027;other
+
+# --- Le mot-clé, avec des mots en plus
+fr;déclaration urssaf;date déclaration urssaf auto entrepreneur;longer
+fr;logiciel de paie;meilleur logiciel de paie pour pme;longer
+fr;crm gratuit;meilleur crm gratuit;longer
+fr;déclaration chiffre d'affaires;déclaration trimestrielle chiffre d'affaires;longer
+en;invoicing software;best invoicing software for freelancers;longer
+# L'inverse : il manque des mots
+fr;déclaration urssaf auto entrepreneur;déclaration urssaf;other
+
+# --- Synonymes, abréviations, familles sans règle sûre : des variantes à déclarer
+fr;déclaration chiffre d'affaires;déclaration ca;other
+fr;déclaration auto entrepreneur;déclaration micro entreprise;other
+fr;facture électronique;facturation électronique;other
+fr;logiciel comptabilité;logiciel comptable;other
+fr;tableau de bord rh;dashboard rh;other
