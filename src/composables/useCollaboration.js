@@ -3,6 +3,7 @@ import { HocuspocusProvider } from '@hocuspocus/provider';
 import * as Y from 'yjs';
 import Collaboration from '@tiptap/extension-collaboration';
 import CollaborationCursor from '@tiptap/extension-collaboration-cursor';
+import { RemovedNodeSelection } from '../extensions/RemovedNodeSelection.js';
 import { YChangeMark, YChangeNodeAttrs } from '../extensions/YChange.js';
 import { AGENT } from '../agent.js';
 import { SAVE_REQUEST, applyChannelMessage, lastMessage, saveStatusOf } from '../utils/collabChannels.js';
@@ -931,6 +932,8 @@ export function useCollaboration(props, content, emit, setCollaborationStatus) {
                     colorMapping: ychangeColorMapping,
                 },
             }),
+            // Bloc sélectionné puis supprimé (image annulée…) : sans lui, y-prosemirror plante
+            RemovedNodeSelection,
             // Schéma + rendu des annotations de versions (snapshot compare)
             YChangeMark.configure(ychangeOptions),
             YChangeNodeAttrs.configure(ychangeOptions),

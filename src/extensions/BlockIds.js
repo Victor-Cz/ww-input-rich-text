@@ -85,8 +85,11 @@ export function blockIdsPlugin({ editable, composing = () => false, newId = () =
             if (!missing.length) return null;
             const tr = state.tr;
             for (const pos of missing) tr.setNodeAttribute(pos, 'blockId', newId());
-            // Rien à annuler : un identifiant n'est pas une frappe
-            tr.setMeta('addToHistory', false);
+            // Il suit la modification qui a créé le bloc : y-prosemirror ne garde que
+            // le `addToHistory` de la dernière transaction, un `false` ici sortirait de
+            // l'annulation le bloc lui-même (tableau, paragraphe…)
+            if (transactions.some(t => t.docChanged && t.getMeta('addToHistory') === false))
+                tr.setMeta('addToHistory', false);
             return tr;
         },
     });
