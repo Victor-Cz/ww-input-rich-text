@@ -21,9 +21,10 @@
                 <!-- En-tête : l'en-tête, le menu et le texte défilent ensemble, le
                      menu reste collé en haut une fois l'en-tête passé. Sans
                      en-tête, ces deux enveloppes s'effacent (display: contents) -->
-                <div class="ww-rich-text__scroll" :class="{ '-header': hasHeader, '-menu-bottom': menuAtBottom }">
-                <div class="ww-rich-text__header" :class="{ '-aligned': content.headerAlignText ?? true }"
-                    v-if="hasHeader">
+                <div class="ww-rich-text__scroll" ref="scrollArea" @scroll.passive="updateMenuStuck"
+                    :class="{ '-header': hasHeader, '-menu-bottom': menuAtBottom }">
+                <div class="ww-rich-text__header" ref="headerArea"
+                    :class="{ '-aligned': content.headerAlignText ?? true }" v-if="hasHeader">
                     <wwElement v-bind="content.headerElement" />
                 </div>
                 <div class="ww-rich-text__sticky" ref="stickyBar">
@@ -32,7 +33,7 @@
                      la frise apparaît par-dessus le slot, ou dans le conteneur
                      externe si un sélecteur est fourni -->
                 <div class="ww-rich-text__menu-slot" ref="menuSlot"
-                    :class="{ '-history': versionHistory.active, '-centered': content.centerMenu }">
+                    :class="[`-${menuWidth}`, { '-history': versionHistory.active }]">
                 <div class="ww-rich-text__menu native-menu" v-if="!hideMenu && !content.customMenu" :style="menuStyles">
                     <!-- Texte type (normal, ...) -->
                     <select id="rich-size" v-model="currentTextType" :disabled="!isEditable" v-if="menu.textType">
@@ -414,6 +415,7 @@ import {
     followedCursorMoved,
     nextFollowing,
 } from './utils/follow.js';
+import { animateMenu, isMenuStuck, measureMenu, menuWidthOf } from './utils/menuWidth.js';
 import { currentLang } from './i18n/lang.js';
 
 // Analyse SEO / GEO : elle parcourt tout le document, lancée après ce délai
@@ -756,6 +758,8 @@ export default {
     },
     data: () => ({
         richEditor: null,
+        // Menu collé en haut : l'en-tête est entièrement passé
+        menuStuck: false,
         loading: false,
         // Module du glisser-déposer (extensions/DragDrop), chargé par loadDragDrop
         dragDropModule: null,
@@ -816,6 +820,15 @@ export default {
 
         isEditable(value) {
             this.richEditor.setEditable(value);
+        },
+        // Le menu glisse d'une largeur à l'autre : sa place est relevée avant le
+        // rendu (interrompu en route, il repart d'où il est), l'animation suit
+        menuWidth() {
+            const from = measureMenu(this.$refs.menuSlot);
+            this.stopMenuResize?.();
+            this.$nextTick(() => {
+                this.stopMenuResize = animateMenu(this.$refs.menuSlot, from);
+            });
         },
         'content.agentIcon': {
             immediate: true,
@@ -1328,6 +1341,10 @@ export default {
         menuAtBottom() {
             return this.content.menuPosition === 'bottom';
         },
+        // Largeur du menu : menuWidth, ou menuWidthStuck une fois collé en haut
+        menuWidth() {
+            return menuWidthOf(this.content, this.menuStuck && this.hasHeader && !this.menuAtBottom);
+        },
         hideMenu() {
             return this.content.hideMenu || this.isReadonly;
         },
@@ -1667,6 +1684,10 @@ export default {
         },
     },
     methods: {
+        updateMenuStuck() {
+            const area = this.$refs.scrollArea;
+            this.menuStuck = !!area && isMenuStuck(area.scrollTop, this.$refs.headerArea?.offsetHeight || 0);
+        },
         /* wwEditor:start */
         // Écouté seulement dans l'éditeur WeWeb (cf. mounted), non passif
         onEditorWheel(event) {
@@ -3794,6 +3815,7 @@ export default {
     },
     beforeUnmount() {
         this.isDestroying = true;
+        this.stopMenuResize?.();
 
         window.removeEventListener('wheel', this.pauseFollowingAgent);
         window.removeEventListener('touchmove', this.pauseFollowingAgent);
@@ -4882,12 +4904,31 @@ export default {
     position: relative;
 }
 
-/* Menu centré sur l'axe de la colonne de texte : à sa largeur naturelle, il
-   peut déborder de la colonne des deux côtés, sans dépasser l'éditeur (au-delà,
-   il défile). Les marges de colonne inégales décalent le centre d'autant. */
-.ww-rich-text__menu-slot.-centered {
+/* Largeur du menu (menuWidth, menuWidthStuck). « wide » : tout l'éditeur, rien à
+   faire. Les deux autres se calent sur la colonne de texte (même calcul que le
+   padding de .ProseMirror). */
+.ww-rich-text__menu-slot.-text,
+.ww-rich-text__menu-slot.-fit {
     --column-left: max(var(--editor-padding-left, 12px), calc((100% - var(--editor-max-width, 100%)) / 2));
     --column-right: max(var(--editor-padding-right, 12px), calc((100% - var(--editor-max-width, 100%)) / 2));
+}
+
+/* La colonne de texte, bord à bord avec l'en-tête : les marges latérales du
+   conteneur du menu personnalisé ne comptent pas */
+.ww-rich-text__menu-slot.-text {
+    padding-left: var(--column-left);
+    padding-right: var(--column-right);
+
+    &:not(.-resizing) > .ww-rich-text__menu:not(.native-menu) > * {
+        margin-left: 0 !important;
+        margin-right: 0 !important;
+    }
+}
+
+/* Centré sur l'axe de la colonne de texte : à sa largeur naturelle, il peut
+   déborder de la colonne des deux côtés, sans dépasser l'éditeur (au-delà, il
+   défile). Les marges de colonne inégales décalent le centre d'autant. */
+.ww-rich-text__menu-slot.-fit:not(.-resizing) {
     display: flex;
     justify-content: center;
     padding-left: max(0px, calc(var(--column-left) - var(--column-right)));

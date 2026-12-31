@@ -41,6 +41,8 @@ export default {
             'showHeader',
             'headerAlignText',
             'customMenu',
+            'menuWidth',
+            'menuWidthStuck',
             'centerMenu',
             'menuPosition',
             'menuColor',
@@ -995,6 +997,47 @@ export default {
             defaultValue: false,
             bindable: true,
         },
+        menuWidth: {
+            label: { en: 'Menu width', fr: 'Largeur du menu' },
+            type: 'TextSelect',
+            options: {
+                options: [
+                    { value: 'wide', label: { en: 'Full width', fr: 'Pleine largeur' } },
+                    { value: 'text', label: { en: 'Text width', fr: 'Largeur du texte' } },
+                    { value: 'fit', label: { en: 'Own width, centered', fr: 'Sa propre largeur, centré' } },
+                ],
+            },
+            defaultValue: null,
+            bindable: true,
+            /* wwEditor:start */
+            bindingValidation: { type: 'string', tooltip: "'wide', 'text' or 'fit'" },
+            propertyHelp: {
+                tooltip:
+                    "Full width (default): the whole editor. Text width: the text column, edge to edge with the aligned header (the side margins of the custom menu container are ignored). Own width, centered: the menu keeps its own width, centered on the text column; give the custom menu container an auto width.",
+            },
+            /* wwEditor:end */
+        },
+        menuWidthStuck: {
+            label: { en: 'Menu width when stuck', fr: 'Largeur du menu collé en haut' },
+            type: 'TextSelect',
+            options: {
+                options: [
+                    { value: 'wide', label: { en: 'Full width', fr: 'Pleine largeur' } },
+                    { value: 'text', label: { en: 'Text width', fr: 'Largeur du texte' } },
+                    { value: 'fit', label: { en: 'Own width, centered', fr: 'Sa propre largeur, centré' } },
+                ],
+            },
+            defaultValue: null,
+            bindable: true,
+            hidden: content => !content.showHeader || content.menuPosition === 'bottom',
+            /* wwEditor:start */
+            bindingValidation: { type: 'string', tooltip: "'wide', 'text' or 'fit'" },
+            propertyHelp: {
+                tooltip:
+                    'Width once the header has scrolled away and the menu sticks to the top. Empty: same as Menu width. The menu slides from one width to the other.',
+            },
+            /* wwEditor:end */
+        },
         centerMenu: {
             label: {
                 en: 'Center menu on text',
@@ -1003,9 +1046,11 @@ export default {
             type: 'OnOff',
             defaultValue: false,
             bindable: true,
+            // Remplacé par menuWidth : encore montré là où il sert
+            hidden: content => !content.centerMenu || !!content.menuWidth,
             description: {
-                en: 'The menu keeps its own width and is centered on the text column: it can be wider than the column, never wider than the editor. Give the custom menu container an auto width.',
-                fr: "Le menu garde sa propre largeur et se centre sur la colonne de texte : il peut être plus large que la colonne, jamais que l'éditeur. Donnez une largeur auto au conteneur du menu personnalisé.",
+                en: 'Replaced by Menu width. The menu keeps its own width and is centered on the text column: it can be wider than the column, never wider than the editor. Give the custom menu container an auto width.',
+                fr: "Remplacé par Largeur du menu. Le menu garde sa propre largeur et se centre sur la colonne de texte : il peut être plus large que la colonne, jamais que l'éditeur. Donnez une largeur auto au conteneur du menu personnalisé.",
             },
         },
         menuPosition: {
