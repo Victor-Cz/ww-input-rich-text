@@ -142,8 +142,8 @@ function secondaryKeywords(model, secondaries, secondaryMatchOptions) {
         return check;
     }
     const terms = secondaries.map(term => {
-        const { count, ranges } = findKeywordInModel(model, [term], secondaryMatchOptions);
-        return { term, count, found: count > 0, ranges };
+        const { count, ranges, byBlock } = findKeywordInModel(model, [term], secondaryMatchOptions);
+        return { term, count, found: count > 0, ranges, byBlock };
     });
     const foundCount = terms.filter(term => term.found).length;
     const percent = Math.round((foundCount / secondaries.length) * 100);

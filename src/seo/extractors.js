@@ -259,13 +259,14 @@ export function findKeywordInBlock(block, phrases, opts = {}) {
     };
 }
 
-/** Mot-clé dans tous les blocs texte du modèle → { count, ranges }. */
+/** Mot-clé dans tous les blocs texte du modèle → { count, ranges, byBlock } (`byBlock` : bloc → nombre d'occurrences). */
 export function findKeywordInModel(model, phrases, opts = {}) {
-    const result = { count: 0, ranges: [] };
+    const result = { count: 0, ranges: [], byBlock: new Map() };
     for (const block of model.blocks) {
         if (block.isCode) continue;
         const match = findKeywordInBlock(block, phrases, opts);
         result.count += match.count;
+        if (match.count) result.byBlock.set(block, match.count);
         result.ranges.push(...match.ranges);
     }
     return result;

@@ -165,13 +165,16 @@ lisibilité (longueur des phrases, transitions, voix passive…).
   },
   keywords: {
     // null sans mot-clé principal. occurrences / density comptent aussi les synonymes
-    main: { term: 'chaussure running', occurrences: 8, density: 1.2 },
+    // sections : occurrences dans chaque partie de l'article, dans l'ordre de seo.sections
+    main: { term: 'chaussure running', occurrences: 8, density: 1.2, sections: [2, 5, 1] },
     // un objet par mot-clé secondaire, dans l'ordre de seoSecondaryKeywords ([] sans secondaires)
     secondary: [
-      { id: 'secondaryKeyword:amorti', term: 'amorti', count: 3, found: true },
-      { id: 'secondaryKeyword:drop', term: 'drop', count: 0, found: false },
+      { id: 'secondaryKeyword:amorti', term: 'amorti', count: 3, found: true, sections: [0, 3, 0] },
+      { id: 'secondaryKeyword:drop', term: 'drop', count: 0, found: false, sections: [0, 0, 0] },
     ]
-  }
+  },
+  // les parties de l'article : l'introduction (title ''), puis chaque H2 avec ses sous-sections ; [] pour un article vide
+  sections: [{ title: '' }, { title: 'Bien choisir' }, { title: 'Entretenir' }]
 }
 ```
 
