@@ -268,10 +268,10 @@
                     </div>
                 </teleport>
 
-                <!-- Réglette des modifications : carte du document le long du
-                     bord droit, active pendant une comparaison de versions -->
-                <diff-rail v-if="showDiffRail" :editor="richEditor"
-                    :active="isVersionPreview || versionHistory.active" />
+                <!-- Réglette : carte du document le long du bord droit (lignes
+                     modifiées d'une comparaison, sinon surlignage SEO, commentaires) -->
+                <diff-rail v-if="showRail" :editor="richEditor" :sources="railSources"
+                    :comment-blocks="commentedBlocks" />
 
                 <!-- Overlay de chargement d'une époque archivée -->
                 <div v-if="versionHistory.epochOverlay.visible" class="ww-rich-text__epoch-overlay">
@@ -1619,13 +1619,23 @@ export default {
         showOutlineIndicator() {
             return this.outlineEnabled && !!this.content.outlineIndicator;
         },
-        // Réglette des modifications (comparaison de versions)
         // Posé dans un ww-collab-wrapper qui porte des commentaires, sur le serveur du template
         commentsEnabled() {
             return this.shouldEnableCollaboration && this.isTemplate() && !!this.wrapperSession?.anchors?.register;
         },
+        // Réglette : une comparaison de versions ne montre que ses modifications
+        showRail() {
+            return this.showDiffRail || !!this.content.seoRail || (this.commentsEnabled && !!this.content.commentRail);
+        },
         showDiffRail() {
             return this.shouldEnableCollaboration && !!this.content.versionDiffRail;
+        },
+        railSources() {
+            if (this.isVersionPreview || this.versionHistory.active) return this.showDiffRail ? ['diff'] : [];
+            const sources = [];
+            if (this.content.seoRail && this.seoHighlightVisible) sources.push('seo');
+            if (this.content.commentRail && this.commentsEnabled) sources.push('comment');
+            return sources;
         },
         currentHeadingPath() {
             const item = this.outlineItems[this.activeOutlineIndex];
@@ -3315,6 +3325,10 @@ export default {
                     });
             }
             return this.commentsLoading;
+        },
+        // Les blocs commentés sans passage surligné, pour la réglette
+        commentedBlocks() {
+            return this.commentsModule?.commentedBlocks(this.richEditor?.view) ?? [];
         },
         // Action : commente le passage sélectionné (le wrapper ouvre le fil à poser)
         commentSelection() {

@@ -261,6 +261,12 @@
             "defaultValue": ""
         },
         {
+            "name": "seoRail",
+            "description": "Show a thin rail along the right edge of the text while a check is highlighted (highlightSeoCheck), one marker per highlighted line in the highlight color; clicking a marker scrolls to it.",
+            "type": "boolean",
+            "defaultValue": false
+        },
+        {
             "name": "seoExpectH1",
             "description": "Set to true when the H1 is written inside the editor; false when the page provides it. Inactive when enableSeoAnalysis is false.",
             "type": "boolean",
@@ -980,6 +986,12 @@
         {
             "name": "versionDiffRail",
             "description": "Show a thin rail along the right edge of the text during a version compare, one marker per change; clicking a marker scrolls to it. Inactive when enableCollaboration is false.",
+            "type": "boolean",
+            "defaultValue": false
+        },
+        {
+            "name": "commentRail",
+            "description": "Show a thin rail along the right edge of the text, one marker per open comment (passage or block) in the comment color of the ww-collab-wrapper; clicking a marker scrolls to it. Bind it to show it only on demand. Only with collabProtocol 'template', inside a ww-collab-wrapper with comments.",
             "type": "boolean",
             "defaultValue": false
         },
