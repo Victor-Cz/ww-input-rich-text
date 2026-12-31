@@ -66,7 +66,7 @@ export function analyzeModel(contentModel, rawOptions = {}) {
     // calculées une seule fois, partagées entre les checks keyword et les stats.
     const keywordMatches = phrases.length
         ? findKeywordInModel(model, phrases, matchOptions)
-        : { count: 0, ranges: [] };
+        : { count: 0, ranges: [], byBlock: new Map() };
     const context = { model, options, phrases, wordLists, matchOptions, secondaryMatchOptions, keywordMatches };
 
     const checks = [
@@ -93,20 +93,25 @@ export function analyzeModel(contentModel, rawOptions = {}) {
 
     const seo = buildScoreResult(checks, 'seo', options);
     seo.stats = buildStats(model, options, keywordMatches);
+    // Les parties de l'article (introduction, puis un H2 et ses sous-sections), et ce que chaque mot-clé y compte
+    const parts = articleParts(model);
+    seo.sections = parts.map(({ title }) => ({ title }));
     seo.keywords = {
         main: phrases.length
             ? {
                   term: options.keyword,
                   occurrences: keywordMatches.count,
                   density: keywordDensity(keywordMatches, model),
+                  sections: countByPart(parts, keywordMatches.byBlock),
               }
             : null,
-        secondary: secondaryTerms.map(({ term, count, found }) => ({
+        secondary: secondaryTerms.map(({ term, count, found, byBlock }) => ({
             // Identifiant accepté par highlightSeoCheck (surligne ce terme seul)
             id: secondaryKeywordId(term),
             term,
             count,
             found,
+            sections: countByPart(parts, byBlock),
         })),
     };
 
@@ -169,6 +174,22 @@ function exposeCheck(check, scoreKey, options) {
         clickable: matchCount > 0,
         message: getMessage(check, options.uiLang),
     };
+}
+
+// Les parties de l'article : l'introduction (title ''), puis chaque H2 avec ses sous-sections
+function articleParts(model) {
+    const parts = [];
+    for (const section of model.sections) {
+        const blocks = section.heading ? [section.heading, ...section.blocks] : section.blocks;
+        if (section.heading?.level > 2 && parts.length) parts[parts.length - 1].blocks.push(...blocks);
+        else parts.push({ title: section.heading?.text.trim() || '', blocks: [...blocks] });
+    }
+    return parts;
+}
+
+// Le nombre d'occurrences dans chaque partie, dans leur ordre
+function countByPart(parts, byBlock) {
+    return parts.map(({ blocks }) => blocks.reduce((sum, block) => sum + (byBlock.get(block) || 0), 0));
 }
 
 function secondaryKeywordId(term) {
