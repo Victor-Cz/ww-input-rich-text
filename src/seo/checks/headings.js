@@ -125,8 +125,10 @@ function keywordInSubheadings(model, phrases, matchOptions) {
     return check;
 }
 
-// Cible : ≥ 50 % des mots-clés secondaires dans au moins un sous-titre — proportionnel.
-// na sans secondaires ou sans sous-titre. value : % de secondaires couverts.
+// Cible : la moitié des mots-clés secondaires, ou la moitié des sous-titres si
+// elle est plus petite (30 secondaires ne tiennent pas dans 8 sous-titres) —
+// proportionnel. na sans secondaires ou sans sous-titre. value : nombre de
+// secondaires dans un sous-titre.
 function secondaryInSubheadings(model, secondaries, secondaryMatchOptions) {
     if (!secondaries.length) return notApplicable('secondaryInSubheadings', 'headings');
     const subheadings = model.headings.filter(heading => heading.level >= 2);
@@ -135,13 +137,13 @@ function secondaryInSubheadings(model, secondaries, secondaryMatchOptions) {
     const covered = secondaries.filter(keyword =>
         subheadings.some(heading => hasKeyword(heading.text, [keyword], secondaryMatchOptions))
     );
-    const percent = Math.round((covered.length / secondaries.length) * 100);
-    const score = ratioScore(percent, 50);
+    const target = Math.ceil(Math.min(secondaries.length, subheadings.length) / 2);
+    const score = ratioScore(covered.length, target);
 
     // Surligner les occurrences des mots-clés secondaires dans les sous-titres,
     // pas le sous-titre entier
     const ranges = subheadings.flatMap(heading => findKeywordInBlock(heading, covered, secondaryMatchOptions).ranges);
-    const check = makeCheck('secondaryInSubheadings', 'headings', score, percent, ranges);
+    const check = makeCheck('secondaryInSubheadings', 'headings', score, covered.length, ranges);
     if (covered.length === 0) check.messageKey = 'none';
     return check;
 }

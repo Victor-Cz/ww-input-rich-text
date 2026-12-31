@@ -334,11 +334,11 @@ export default {
     secondaryInSubheadings: {
         title: 'Secondary keywords in subheadings',
         description: 'Checks that secondary keywords appear in subheadings.',
-        objective: '≥ 50% of secondary keywords in a subheading',
+        objective: 'Half of the secondary keywords, or one for every two subheadings',
         messages: {
-            good: '{value}% of secondary keywords appear in a subheading.',
-            warning: 'Few secondary keywords in subheadings ({value}%).',
-            bad: 'Too few secondary keywords in subheadings ({value}%): aim for 50%.',
+            good: 'Secondary keywords found in a subheading: {value}.',
+            warning: 'Few secondary keywords in subheadings ({value}).',
+            bad: 'Too few secondary keywords in subheadings ({value}): aim for one in every two subheadings.',
             none: 'Secondary keywords do not appear in any subheading.',
         },
     },

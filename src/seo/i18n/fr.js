@@ -334,11 +334,11 @@ export default {
     secondaryInSubheadings: {
         title: 'Mots-clés secondaires dans les sous-titres',
         description: 'Vérifie que les mots-clés secondaires apparaissent dans des sous-titres.',
-        objective: '≥ 50 % des mots-clés secondaires dans un sous-titre',
+        objective: 'La moitié des mots-clés secondaires, ou un par sous-titre sur deux',
         messages: {
-            good: '{value} % des mots-clés secondaires apparaissent dans un sous-titre.',
-            warning: 'Peu de mots-clés secondaires dans les sous-titres ({value} %).',
-            bad: 'Trop peu de mots-clés secondaires dans les sous-titres ({value} %) : visez 50 %.',
+            good: 'Mots-clés secondaires présents dans un sous-titre : {value}.',
+            warning: 'Peu de mots-clés secondaires dans les sous-titres ({value}).',
+            bad: 'Trop peu de mots-clés secondaires dans les sous-titres ({value}) : visez un sous-titre sur deux.',
             none: 'Les mots-clés secondaires n’apparaissent dans aucun sous-titre.',
         },
     },
