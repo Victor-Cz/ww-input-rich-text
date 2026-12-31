@@ -1,10 +1,11 @@
 <template>
-    <!-- Réglette des modifications : carte verticale du document affichée le
-         long du bord droit de la zone de texte pendant une comparaison de
-         versions. Un rectangle par ligne modifiée, à sa position relative dans
-         le document (bicolore quand ajouts et retraits s'y côtoient). La
-         position dans le document est déjà donnée par la barre de défilement
-         native : la réglette ne montre que les modifications.
+    <!-- Réglette : carte verticale du document affichée le long du bord droit
+         de la zone de texte. Un rectangle par ligne à montrer, à sa position
+         relative dans le document : lignes modifiées pendant une comparaison
+         de versions, sinon surlignage SEO et commentaires (partagé entre les
+         couleurs quand plusieurs s'y côtoient). La position dans le document
+         est déjà donnée par la barre de défilement native : la réglette ne
+         montre que ces repères.
          Positionnement en absolu dans le composant : la réglette suit la zone
          de texte sans dépendre du défilement ni du zoom du canvas. -->
     <div v-if="visible" class="ww-diff-rail" :style="railStyle">
@@ -14,7 +15,7 @@
             type="button"
             class="ww-diff-rail__mark"
             :style="mark.style"
-            :title="mark.label"
+            :title="mark.label || null"
             @click="scrollToMark(mark)"
         ></button>
     </div>
@@ -28,8 +29,14 @@ const LINE_OVERLAP = 2; // px de chevauchement vertical à partir duquel deux fr
 const LINE_GAP = 6; // px de texte au-delà desquels deux lignes modifiées ne se suivent plus
 const LINE_MERGE = 1; // px entre deux repères projetés en deçà desquels ils n'en font qu'un
 
-// Repli aligné sur les teintes par défaut de l'extension ychange
-const DEFAULT_COLORS = { removed: '#dc2626', added: '#16a34a' };
+// Repli aligné sur les teintes par défaut des extensions ychange et SeoHighlighter.
+// L'ordre est celui des couleurs dans un repère partagé
+const DEFAULT_COLORS = {
+    added: '#16a34a',
+    removed: '#dc2626',
+    seo: 'rgb(255, 200, 50)',
+    comment: 'var(--collab-highlight-color, #0090ff)',
+};
 
 /**
  * Couleur du repère : exactement celle du surlignage du passage dans le
@@ -37,7 +44,9 @@ const DEFAULT_COLORS = { removed: '#dc2626', added: '#16a34a' };
  * translucide). Le mode « couleurs par auteur » suit donc sans rien de plus.
  */
 function markColor(el, type) {
-    const match = /^rgba?\(([^)]+)\)/.exec(el.style?.backgroundColor || '');
+    // Image surlignée : la couleur est dans une variable, pas dans le fond
+    const color = el.style?.backgroundColor || el.style?.getPropertyValue('--seo-highlight-color') || '';
+    const match = /^\s*rgba?\(([^)]+)\)/.exec(color);
     if (match) {
         const [r, g, b] = match[1].split(',').map(part => parseFloat(part));
         if ([r, g, b].every(Number.isFinite)) return `rgb(${r}, ${g}, ${b})`;
@@ -46,13 +55,16 @@ function markColor(el, type) {
 }
 
 /**
- * Fond du rectangle : la teinte de la nature du changement, ou les deux
- * moitiés (ajout à gauche, retrait à droite) quand la zone porte les deux.
+ * Fond du rectangle : la teinte de ce qu'il montre, ou des parts égales quand
+ * la ligne porte plusieurs repères (ajout à gauche, retrait à droite…).
  */
 function bandBackground(colors) {
-    const { added, removed } = colors;
-    if (added && removed) return `linear-gradient(90deg, ${added} 0 50%, ${removed} 50% 100%)`;
-    return added || removed || DEFAULT_COLORS.added;
+    const list = Object.keys(DEFAULT_COLORS)
+        .filter(type => colors[type])
+        .map(type => colors[type]);
+    if (list.length < 2) return list[0] || DEFAULT_COLORS.added;
+    const part = 100 / list.length;
+    return `linear-gradient(90deg, ${list.map((color, i) => `${color} ${i * part}% ${(i + 1) * part}%`).join(', ')})`;
 }
 
 /**
@@ -104,9 +116,11 @@ export default {
     name: 'DiffRail',
     props: {
         editor: { type: Object, required: true },
-        // Vrai pendant un aperçu/comparaison de version : hors de ce mode la
-        // réglette n'a rien à montrer et ne mesure rien.
-        active: { type: Boolean, default: false },
+        // Ce que la réglette montre : 'diff' (comparaison de versions), 'seo'
+        // (surlignage), 'comment'. Vide, elle ne mesure rien.
+        sources: { type: Array, default: () => [] },
+        // Les blocs commentés sans passage surligné : rend leurs éléments
+        commentBlocks: { type: Function, default: () => [] },
     },
     data() {
         return {
@@ -115,6 +129,12 @@ export default {
         };
     },
     computed: {
+        active() {
+            return this.sources.length > 0;
+        },
+        sourcesKey() {
+            return this.sources.join('|');
+        },
         // Présente pendant tout le mode versionnage, même sans modification :
         // une réglette vide dit « rien à voir ailleurs », son apparition et sa
         // disparition ne dépendent pas du contenu du diff.
@@ -132,7 +152,7 @@ export default {
         },
     },
     watch: {
-        active() {
+        sourcesKey() {
             this.marksDirty = true;
             this.$nextTick(this.scheduleMeasure);
         },
@@ -181,8 +201,8 @@ export default {
                 const host = dom.closest('.ww-rich-text');
                 if (host) this.resizeObserver.observe(host);
             }
-            // Changement de version affichée : le rendu du diff passe par une
-            // transaction ProseMirror
+            // Version affichée, surlignage ou commentaires changés : leur rendu
+            // passe par une transaction ProseMirror
             this.editor.on('transaction', this.onDocChange);
             this.listeners = { document_, win };
         },
@@ -205,7 +225,7 @@ export default {
         scheduleMeasure() {
             const win = this.listeners?.win;
             if (!win || this.frame) return;
-            // Hors comparaison, rien à mesurer tant qu'il n'y a rien à effacer
+            // Rien à montrer, rien à mesurer tant qu'il n'y a rien à effacer
             if (!this.active && !this.rail) return;
             this.frame = win.requestAnimationFrame(() => {
                 this.frame = null;
@@ -244,8 +264,38 @@ export default {
             this.marks = this.buildMarks(dom, scroller);
         },
 
-        // Un repère par ligne de texte modifiée, projeté sur la hauteur de la
-        // réglette : trois lignes changées = trois traits. Les modifications
+        // Les éléments du texte à montrer : { el, type, color, label, start }
+        // (start : seulement le début de l'élément, pas toutes ses lignes)
+        collect(dom) {
+            const found = [];
+            if (this.sources.includes('diff')) {
+                for (const el of dom.querySelectorAll('[data-ychange-type]')) {
+                    // Un ancêtre déjà annoté (nœud entier ajouté/retiré) porte le repère
+                    if (el.parentElement?.closest('[data-ychange-type]')) continue;
+                    const type = el.getAttribute('data-ychange-type');
+                    const label = el.getAttribute('data-ychange-label') || '';
+                    found.push({ el, type, color: markColor(el, type), label });
+                }
+            }
+            if (this.sources.includes('seo')) {
+                for (const el of dom.querySelectorAll('.seo-highlight')) {
+                    found.push({ el, type: 'seo', color: markColor(el, 'seo'), label: '' });
+                }
+            }
+            if (this.sources.includes('comment')) {
+                const color = DEFAULT_COLORS.comment;
+                for (const el of dom.querySelectorAll('.ww-rich-comment-passage')) {
+                    found.push({ el, type: 'comment', color, label: '' });
+                }
+                for (const el of this.commentBlocks()) {
+                    found.push({ el, type: 'comment', color, label: '', start: true });
+                }
+            }
+            return found;
+        },
+
+        // Un repère par ligne de texte à montrer, projeté sur la hauteur de la
+        // réglette : trois lignes changées = trois traits. Les repères
         // viennent du texte, la géométrie de ce qui le fait défiler.
         buildMarks(dom, scroller) {
             const total = Math.max(scroller.scrollHeight, 1);
@@ -257,13 +307,9 @@ export default {
             const zoom = scroller.offsetWidth ? rect.width / scroller.offsetWidth : 1;
 
             const lines = [];
-            for (const el of dom.querySelectorAll('[data-ychange-type]')) {
-                // Un ancêtre déjà annoté (nœud entier ajouté/retiré) porte le repère
-                if (el.parentElement?.closest('[data-ychange-type]')) continue;
-                const type = el.getAttribute('data-ychange-type');
-                const color = markColor(el, type);
-                const label = el.getAttribute('data-ychange-label') || '';
-                for (const lineRect of lineRects(el)) {
+            for (const { el, type, color, label, start } of this.collect(dom)) {
+                const rects = lineRects(el);
+                for (const lineRect of start ? rects.slice(0, 1) : rects) {
                     lines.push({
                         top: (lineRect.top - rect.top) / zoom + scroller.scrollTop,
                         bottom: (lineRect.bottom - rect.top) / zoom + scroller.scrollTop,

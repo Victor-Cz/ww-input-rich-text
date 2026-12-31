@@ -85,6 +85,7 @@ export default {
                 'saveDebounce',
                 'maxConnectionAttempts',
                 'showMousePresence',
+                'commentRail',
             ],
             'versionsInfobox',
             [
@@ -185,6 +186,7 @@ export default {
                 'seoUiLang',
                 'seoExpectH1',
                 'seoHighlightColor',
+                'seoRail',
                 'seoWordLists',
             ],
             'geoInfobox',
@@ -1437,6 +1439,21 @@ export default {
             bindingValidation: {
                 type: 'string',
                 tooltip: 'Default color of the highlightSeoCheck action (any CSS color). The action Color argument overrides it per call.',
+            },
+            /* wwEditor:end */
+        },
+        seoRail: {
+            section: 'settings',
+            label: { en: 'SEO: highlight rail', fr: 'SEO : réglette du surlignage' },
+            type: 'OnOff',
+            defaultValue: false,
+            bindable: true,
+            hidden: content => !content.enableSeoAnalysis && !content.enableGeoAnalysis,
+            /* wwEditor:start */
+            bindingValidation: { type: 'boolean', tooltip: 'Show a rail of the highlighted passages along the right edge' },
+            propertyHelp: {
+                tooltip:
+                    'Thin rail along the right edge of the text while a check is highlighted (highlightSeoCheck action): one marker per highlighted line, in the highlight color, at its position in the document. Click a marker to scroll to it.',
             },
             /* wwEditor:end */
         },
@@ -4019,6 +4036,21 @@ export default {
             propertyHelp: {
                 tooltip:
                     "Thin rail along the right edge of the text during a version compare: one marker per change, at its position in the document. Click a marker to scroll to it.",
+            },
+            /* wwEditor:end */
+        },
+        commentRail: {
+            section: 'settings',
+            label: { en: 'Comment rail', fr: 'Réglette des commentaires' },
+            type: 'OnOff',
+            defaultValue: false,
+            bindable: true,
+            hidden: content => !content.enableCollaboration || content.collabProtocol !== 'template',
+            /* wwEditor:start */
+            bindingValidation: { type: 'boolean', tooltip: 'Show a rail of the open comments along the right edge' },
+            propertyHelp: {
+                tooltip:
+                    'Thin rail along the right edge of the text: one marker per open comment (text passage or block), in the comment color of the collaboration wrapper. Bind it to show it only when needed, e.g. on the Comments tab. Only inside a ww-collab-wrapper with comments. Click a marker to scroll to it.',
             },
             /* wwEditor:end */
         },

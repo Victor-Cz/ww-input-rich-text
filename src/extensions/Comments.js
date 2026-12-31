@@ -338,6 +338,23 @@ export function commentExtension({ session }) {
     });
 }
 
+/**
+ * @name commentedBlocks
+ * @description Les éléments des blocs commentés sans passage surligné : fils
+ * posés sur un bloc, ou repliés dessus (passage effacé). Pour la réglette.
+ */
+export function commentedBlocks(view) {
+    const plugin = view ? commentsKey.getState(view.state) : null;
+    const elements = new Set();
+    for (const { id, anchor } of plugin?.threads ?? []) {
+        if (plugin.ranges.has(id)) continue;
+        const block = blockById(view.state.doc, anchor?.kind === 'block' ? anchor.id : anchor?.block);
+        const dom = block ? view.nodeDOM(block.pos) : null;
+        if (dom?.getBoundingClientRect) elements.add(dom);
+    }
+    return [...elements];
+}
+
 // =============================================================================
 // ANCRES
 // =============================================================================

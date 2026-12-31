@@ -29,6 +29,7 @@ contenu, immédiate quand une entrée SEO change.
 | `seoUiLang` | Select | Langue des textes exposés (titles, descriptions, messages) — suit `seoLang` par défaut |
 | `seoExpectH1` | OnOff | Le H1 est-il écrit dans l'éditeur (off si la page le fournit) |
 | `seoHighlightColor` | Color | Couleur par défaut du surlignage (`highlightSeoCheck`) ; l'argument `Color` de l'action la surcharge par appel |
+| `seoRail` | OnOff | Réglette le long du bord droit pendant un surlignage : un repère par ligne surlignée, un clic y mène |
 | `seoWordLists` | Object (binding) | Surcharge des listes : `{ stopWords, genericAnchors, powerWords, sentimentWords, transitionWords, complexWords }` |
 
 Les arrays acceptent aussi une chaîne séparée par des virgules.
