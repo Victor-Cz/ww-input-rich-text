@@ -31,17 +31,42 @@ contenu, immédiate quand une entrée SEO change.
 | `seoHighlightColor` | Color | Couleur par défaut du surlignage (`highlightSeoCheck`) ; l'argument `Color` de l'action la surcharge par appel |
 | `seoWordLists` | Object (binding) | Surcharge des listes : `{ stopWords, genericAnchors, powerWords, sentimentWords, transitionWords, complexWords }` |
 
-Les arrays acceptent aussi une chaîne séparée par des virgules. Le matching des
-mots-clés tolère casse, accents et **variations fléchies / lemmatisées** :
-racinisation légère fr/en (pluriels, féminins, `-al`/`-aux`, participes `-é`,
-présent `-e`) — ainsi « chaussures », « chevaux » ou « optimisé » comptent comme
-« chaussure », « cheval », « optimiser ». Ce n'est pas un lemmatiseur complet :
-les terminaisons verbales ambiguës (`-ons`, `-ent`, `-ais`, `-ait`) sont
-volontairement ignorées car elles collisionnent avec des noms courants
-(soluti**ons**, docum**ent**s) — priorité à l'alignement singulier/pluriel des
-noms, cas dominant en SEO ; quelques sur-racinisations sont assumées
-(« national » ≈ « nation »), et le redoublement de consonne anglais (run/running)
-n'est pas géré.
+Les arrays acceptent aussi une chaîne séparée par des virgules.
+
+### Une même recherche, autrement écrite
+
+Un mot-clé est reconnu sous toutes ses écritures (`textUtils.js`), quel que soit
+le mode de correspondance :
+
+| Écriture | Exemples |
+| --- | --- |
+| Casse, accents | `Vérification` = `verification` |
+| Singulier, pluriel | `dossier` = `dossiers`, `tableau` = `tableaux`, `local` = `locaux`, `catégorie` = `catégories`, `company` = `companies` |
+| Féminin, participe, présent | `social` = `sociale`, `premier` = `première`, `optimiser` = `optimisé` |
+| Mot composé, collé ou non | `auto-entrepreneur` = `auto entrepreneur` = `autoentrepreneur` : deux mots ne sont collés que si l'autre côté les écrit collés, sans liste de préfixes |
+| Nom d'action et infinitif (français, sauf en `exact`) | `déclaration` = `déclarer`, `hébergement` = `héberger`, `vérification` = `vérifier` |
+
+Ce n'est pas un lemmatiseur complet, et il préfère manquer un rapprochement que
+confondre deux recherches :
+
+- le nom d'action ne rejoint que l'infinitif : `recommandation` n'est pas
+  `recommandée`, `association` n'est pas `associé`, `formation` n'est pas `forme` ;
+- les terminaisons verbales ambiguës (`-ons`, `-ent`, `-ais`, `-ait`) sont
+  ignorées : elles collisionnent avec des noms courants (soluti**ons**,
+  docum**ent**s) ;
+- une négation compte : `logiciel pas cher` n'est pas `logiciel cher`, `facture
+  sans TVA` n'est pas `facture TVA` ;
+- le redoublement de consonne anglais (run / running) n'est pas géré.
+
+Ce qu'aucune règle ne relie (« CA » pour « chiffre d'affaires », « comptable »
+pour « comptabilité ») se déclare dans `seoKeywordSynonyms`.
+
+`compareKeywords(keyword, query, { stopWords, lang })` dit ce qu'une recherche
+est pour un mot-clé, avec ces règles : `'same'` (la même, autrement écrite),
+`'longer'` (le mot-clé et d'autres mots) ou `null`. L'éditeur ne s'en sert pas ;
+Search y rapproche les recherches Google d'un mot-clé. Les paires de référence
+sont dans `tests/keywordPairs.csv` : y ajouter toute erreur vue en réel, avant de
+toucher aux règles.
 
 ### Correspondance des mots-clés
 
@@ -150,7 +175,7 @@ lisibilité (longueur des phrases, transitions, voix passive…).
 ```
 
 `keywords.secondary` donne le détail que le check `secondaryKeywords` résume en
-pourcentage (même matching, même tolérance casse / accents / flexions) : une
+pourcentage (même matching, mêmes écritures reconnues) : une
 liste de chips ✓ / ✗ est un simple repeat dessus. L'`id` de chaque entrée se
 passe à `highlightSeoCheck` pour surligner ce terme seul. Pour surligner le
 mot-clé principal, utiliser le check `keywordDensity` (ses plages sont toutes les
