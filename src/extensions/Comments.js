@@ -385,12 +385,20 @@ export function bindCommentAnchors({ editor, session }) {
         return dom?.getBoundingClientRect ? dom.getBoundingClientRect() : null;
     };
 
+    /** Cet élément est-il dans la barre de l'éditeur (menu, indicateur de section) ? */
+    const inBar = target => {
+        const bar = target?.closest?.('.ww-rich-text__sticky');
+        return !!bar && !!view() && !!bar.closest('.ww-rich-text')?.contains(view().dom);
+    };
+
     /** Le bloc de premier niveau sous un point de la fenêtre : `{ node, pos }`. */
     const blockAt = (x, y) => {
         const current = view();
         if (!current) return null;
         const box = current.dom.getBoundingClientRect();
         if (x < box.left || x > box.right || y < box.top || y > box.bottom) return null;
+        // La barre collée en haut passe devant le texte : elle cache ce bloc
+        if (inBar(current.root.elementFromPoint?.(x, y))) return null;
         const found = current.posAtCoords({ left: x, top: y });
         if (!found) return null;
         const doc = current.state.doc;
@@ -452,7 +460,11 @@ export function bindCommentAnchors({ editor, session }) {
         },
     };
 
-    const unregister = session.anchors.register(provider);
+    // La barre garde ses clics en mode commentaire : inscrite comme chez
+    // l'éditeur, sans rien à commenter, le wrapper n'y pose pas de fil libre
+    const bar = { element: { contains: inBar }, hitTest: () => null, locate: () => null };
+
+    const unregister = [provider, bar].map(item => session.anchors.register(item));
     const changed = () => session.anchors.changed?.();
     editor.on('update', changed);
 
@@ -531,7 +543,7 @@ export function bindCommentAnchors({ editor, session }) {
         destroy: () => {
             stop();
             stopFocus();
-            unregister();
+            unregister.forEach(stopProvider => stopProvider());
             editor.off('update', changed);
             editor.off('transaction', onTransaction);
             if (flushTimer !== null) flush();
