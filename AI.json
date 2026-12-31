@@ -73,8 +73,30 @@
             "defaultValue": "top"
         },
         {
+            "name": "menuWidth",
+            "description": "Width of the toolbar. 'wide' (default): the whole editor. 'text': the text column, edge to edge with the aligned header (the side margins of the custom menu container are ignored). 'fit': its own width, centered on the text column (give the custom menu container an auto width).",
+            "type": "string",
+            "enum": [
+                "wide",
+                "text",
+                "fit"
+            ],
+            "defaultValue": null
+        },
+        {
+            "name": "menuWidthStuck",
+            "description": "Width of the toolbar once the header (showHeader) has scrolled away and the toolbar sticks to the top; same values as menuWidth, empty = same as menuWidth. The toolbar slides from one width to the other. Not used with menuPosition 'bottom'.",
+            "type": "string",
+            "enum": [
+                "wide",
+                "text",
+                "fit"
+            ],
+            "defaultValue": null
+        },
+        {
             "name": "centerMenu",
-            "description": "Center the toolbar on the text column at its own width (it may be wider than the column, never wider than the element).",
+            "description": "Deprecated, use menuWidth 'fit'. Only read when menuWidth is empty. Center the toolbar on the text column at its own width (it may be wider than the column, never wider than the element).",
             "type": "boolean",
             "defaultValue": false
         },
